@@ -308,6 +308,12 @@ public final class BattleManager {
 			Random rnd = new Random();
 			for (MobEntity mob : near) {
 				Progression.StartCheck sc = Progression.canStart(p, mob, true, 0, rnd);
+				// A creeper that walks up to a player who is not dressed for it: roasts the outfit and blows up.
+				if (!sc.allowed() && sc.micAllowed() && mob instanceof net.minecraft.entity.mob.CreeperEntity cr) {
+					ASKED.put(mob.getUuid(), now + ASK_AGAIN_MS);
+					creeperRoast(p, cr);
+					break;
+				}
 				// If the mob walked up on its own and the player fails dress code or strict progression gate, do not stop the mob at all.
 				if (!sc.allowed()) continue;
 				ASKED.put(mob.getUuid(), now + ASK_AGAIN_MS);
@@ -317,6 +323,49 @@ public final class BattleManager {
 				break;
 			}
 		}
+	}
+
+	private static final List<String> CREEPER_ROAST = List.of(
+		"Ты в этом шмоте ко мне? Лох ебаный, одет как бомж. БУМ!",
+		"Нищеброд в обносках, с тобой читать западло. Тссс…",
+		"Сначала шмот нормальный купи, оборванец. А пока — взрыв!",
+		"От тебя секонд-хендом несёт. Тсссс… БАХ!");
+	private static final List<String> CREEPER_ROAST_CLEAN = List.of(
+		"Ты в этом шмоте ко мне? Одет как бомж. БУМ!",
+		"Оборванец, с тобой читать стыдно. Тссс…",
+		"Сначала оденься нормально. А пока — взрыв!",
+		"От тебя секонд-хендом несёт. Тсссс… БАХ!");
+	private static final List<String> CREEPER_ROAST_EN = List.of(
+		"You came at me dressed like that? Broke-ass loser. BOOM!",
+		"Rags like yours don't get a battle. Tssss…",
+		"Get a real fit first, bum. Until then — boom!",
+		"You smell like a thrift store. Tssss… BANG!");
+	private static final List<String> CREEPER_ROAST_EN_CLEAN = List.of(
+		"You came at me dressed like that? Broke loser. BOOM!",
+		"Rags like yours don't get a battle. Tssss…",
+		"Get a real fit first, bum. Until then — boom!",
+		"You smell like a thrift store. Tssss… BANG!");
+
+	/** The creeper looks the player over, mocks the outfit and lights its fuse. */
+	private static void creeperRoast(ServerPlayerEntity p, net.minecraft.entity.mob.CreeperEntity cr) {
+		Random rnd = new Random();
+		int idx = rnd.nextInt(CREEPER_ROAST.size());
+		boolean swear = RapConfig.get().allowSwearing;
+		String lang = Lang.of(p);
+		String line = Lang.isRu(lang) ? (swear ? CREEPER_ROAST : CREEPER_ROAST_CLEAN).get(idx)
+			: (swear ? CREEPER_ROAST_EN : CREEPER_ROAST_EN_CLEAN).get(idx);
+		Opponent o = Opponent.of(cr, rnd, p, lang);
+		Speech.bubble(cr, line, 0xFF5050, 3000);
+		for (ServerPlayerEntity near : p.getEntityWorld().getPlayers()) {
+			if (near.squaredDistanceTo(cr) > 24 * 24) continue;
+			String nl = Lang.of(near);
+			String l = Lang.isRu(nl) ? (swear ? CREEPER_ROAST : CREEPER_ROAST_CLEAN).get(idx)
+				: (swear ? CREEPER_ROAST_EN : CREEPER_ROAST_EN_CLEAN).get(idx);
+			String nm = nl.equals(lang) ? o.name() : Opponent.nameOf(cr, o.profile(), rnd, nl);
+			near.sendMessage(Text.literal("<" + nm + "> " + l).formatted(Formatting.RED), false);
+		}
+		cr.setTarget(p);
+		cr.ignite();
 	}
 
 	private static void restorePendingTarget(Pending pd, ServerPlayerEntity pl) {
@@ -485,6 +534,11 @@ public final class BattleManager {
 		boolean dressAllowed = sc.dressAllowed();
 		ProgressionRules.GateCheck gate = sc.gate();
 		boolean allowed = sc.allowed();
+		// 6.36: a creeper does not hand out a polite "dress up" card - it roasts the poor outfit and explodes.
+		if (!allowed && sc.micAllowed() && mob instanceof net.minecraft.entity.mob.CreeperEntity cr) {
+			creeperRoast(p, cr);
+			return;
+		}
 		PENDING.put(p.getUuid(), new Pending(mob, dev.rapbattle.Clock.now() + CHOICE_MS, allowed, false, fromApproach, gate, false));
 		BattleView v = new BattleView();
 		v.type = "choice";
