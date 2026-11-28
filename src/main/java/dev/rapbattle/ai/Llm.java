@@ -41,6 +41,33 @@ public final class Llm {
 	}
 
 	private static String tone(String lang) {
+		return toneBase(lang) + " " + popRule(lang);
+	}
+
+	/** 6.40: pop-culture references - in verses and in the judge's roasts. */
+	private static String popRule(String lang) {
+		return Lang.isRu(lang)
+			? "Вставляй отсылки на поп-культуру: фильмы, сериалы, мемы, другие игры, рэп, аниме, мультики — сравни игрока с известным"
+				+ " персонажем или сценой («ты как Шрек без болота», «копаешь, как Уолтер Уайт варит, только без мозгов»). Отсылка должна быть узнаваемой"
+				+ " и по делу, а не ради галочки; одна-две на куплет или комментарий."
+			: "Drop pop-culture references: movies, TV shows, memes, other games, rap, anime, cartoons — compare the player to a famous"
+				+ " character or scene (\"you're Shrek without the swamp\", \"you mine like Walter White cooks, minus the brains\"). The reference must be"
+				+ " recognizable and to the point, not forced; one or two per verse or comment.";
+	}
+
+	/** A pop-culture area to pull a reference from this round, so verses do not lean on the same one. */
+	private static final List<String> POP = List.of(
+		"фильмы (Матрица, Терминатор, Титаник, Брат, Джон Уик)", "сериалы (Во все тяжкие, Игра престолов, Пацаны, Сверхъестественное)",
+		"мемы из интернета", "другие игры (GTA, Dark Souls, Fortnite, Roblox, Doom, Тетрис)", "рэп и баттлы (8 Mile, Versus, известные треки)",
+		"аниме (Наруто, Ван-Пис, Атака титанов, Тетрадь смерти)", "супергерои (Марвел, Бэтмен, Человек-паук)",
+		"мультики (Шрек, Смешарики, Губка Боб, Ну, погоди!, Симпсоны)", "Гарри Поттер и Властелин колец", "Звёздные войны");
+	private static final List<String> POP_EN = List.of(
+		"movies (The Matrix, Terminator, Titanic, John Wick, Home Alone)", "TV shows (Breaking Bad, Game of Thrones, The Boys, The Office)",
+		"internet memes", "other games (GTA, Dark Souls, Fortnite, Roblox, Doom, Tetris)", "rap and battles (8 Mile, famous tracks)",
+		"anime (Naruto, One Piece, Attack on Titan, Death Note)", "superheroes (Marvel, Batman, Spider-Man)",
+		"cartoons (Shrek, SpongeBob, The Simpsons, Tom and Jerry)", "Harry Potter and Lord of the Rings", "Star Wars");
+
+	private static String toneBase(String lang) {
 		if (Lang.isRu(lang)) {
 			return RapConfig.get().allowSwearing
 				? "Режим без тормозов и пощады: грязно, пошло, с матом — мат через строку это нормально, это взрослый юмор между друзьями."
@@ -173,6 +200,7 @@ public final class Llm {
 			String angle = (chosenTopic != null && !chosenTopic.isBlank()) ? chosenTopic
 				: ANGLES.get(new java.util.Random().nextInt(ANGLES.size()));
 			u.append("Угол атаки в этот раз: ").append(angle).append(".\n");
+			u.append("Отсылку на поп-культуру возьми из области: ").append(POP.get(new java.util.Random().nextInt(POP.size()))).append(".\n");
 			if (rivalry != null && !rivalry.isBlank()) u.append(rivalry).append(' ');
 			if (round > 1) u.append("Это раунд ").append(round).append(". В прошлом раунде было:\n").append(previous).append("\nОтветь на это и не повторяйся.\n");
 			u.append("Напиши ровно ").append(lineCount).append(" строк для мобов и ").append(rhymeGroups)
@@ -233,6 +261,7 @@ public final class Llm {
 			String angle = (chosenTopic != null && !chosenTopic.isBlank()) ? chosenTopic
 				: ANGLES_EN.get(new java.util.Random().nextInt(ANGLES_EN.size()));
 			u.append("Angle of attack this time: ").append(angle).append(".\n");
+			u.append("Take the pop-culture reference from: ").append(POP_EN.get(new java.util.Random().nextInt(POP_EN.size()))).append(".\n");
 			if (rivalry != null && !rivalry.isBlank()) u.append(rivalry).append(' ');
 			if (round > 1) u.append("This is round ").append(round).append(". In the previous round:\n").append(previous).append("\nRespond to it and do not repeat yourself.\n");
 			u.append("Write exactly ").append(lineCount).append(" lines for the mobs and ").append(rhymeGroups)
