@@ -484,7 +484,7 @@ public final class BattleHud {
 				if (hit && r.mob) ctx.fill(x, y + ROW_H - 1, x + COL_W, y + ROW_H, ORANGE);
 				String text;
 				if (r.mob) text = r.cols[c] == null ? "" : r.cols[c];
-				else if (c == 0 && !live && r.reader != null) text = r.reader;
+				else if (c == 0 && r.reader != null) text = r.reader; // 6.41: the name stays on the live row too
 				else text = null;
 				if (text != null && !text.isEmpty()) {
 					int color = r.mob ? (live ? TEXT : DIM) : (me.equals(r.reader) ? GREEN : CYAN);

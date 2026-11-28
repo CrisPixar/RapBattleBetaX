@@ -329,7 +329,7 @@ public final class BroadcastHud {
 		// The table sits at the very bottom, centred, where the hotbar and hearts were (they are hidden during the battle).
 		// Cells grow to fit the mob's words; only on a very narrow screen the whole panel is drawn smaller.
 		// Same widths for the whole battle, so the panel does not jump from line to line.
-		showReaders = v.team.size() > 1;
+		showReaders = v.team.size() > 1 || v.pvp;
 		int[] cw = widths(tr, v.rows.toArray(new BattleView.Row[0]));
 		int lw = cw[0] + cw[1] + cw[2] + cw[3] + 3 * GAP + 2 * PAD;
 		beginPanel(ctx, w, h, lw);
@@ -458,7 +458,7 @@ public final class BroadcastHud {
 			else ctx.fillGradient(x, y, x + col, y + ROW, 0xFF22263A, 0xFF181B2A);
 			if (hit) ctx.fill(x, y + ROW - 2, x + col, y + ROW, r.mob ? ORANGE : accent);
 			else if (live) ctx.fill(x, y, x + col, y + 1, 0x30FFFFFF);
-			String text = r.mob ? (r.cols[c] == null ? "" : r.cols[c]) : (c == 0 && !live && showReaders && r.reader != null ? r.reader : null);
+			String text = r.mob ? (r.cols[c] == null ? "" : r.cols[c]) : (c == 0 && showReaders && r.reader != null ? r.reader : null);
 			if (text != null && !text.isEmpty()) {
 				int color = r.mob ? (live ? (hit ? YELLOW : TEXT) : DIM) : (me.equals(r.reader) ? GREEN : CYAN);
 				String t = BattleHud.fit(tr, text, col - 4);
