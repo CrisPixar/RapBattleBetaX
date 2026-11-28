@@ -409,10 +409,11 @@ public final class Scoring {
 		String targetLast = Fallback.lastWord(rawTarget);
 		if (targetLast.isEmpty()) return false;
 		if (ru) {
-			String ts = stemRu(targetLast);
+			String ts = rootRu(targetLast);
 			String ws = stemRu(spoken);
 			if (ts.isEmpty() || ws.length() < 3) return false;
-			return ws.startsWith(ts) || ts.startsWith(ws);
+			// 6.42: the word is a hint - another ending or a prefix counts (бег -> прибежал).
+			return ws.contains(ts) || ts.startsWith(ws);
 		}
 		String target = targetLast.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]", "");
 		String w = spoken.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]", "");
@@ -422,7 +423,23 @@ public final class Scoring {
 			if (w.equals(cand + "s") || w.equals(cand + "es") || w.equals(cand + "ed") || w.equals(cand + "d")) return true;
 			if (cand.equals(w + "s") || cand.equals(w + "es") || cand.equals(w + "ed") || cand.equals(w + "d")) return true;
 		}
-		return false;
+		String root = rootEn(target);
+		return root.length() >= 4 && w.contains(root);
+	}
+
+	/** Russian root for hint matching: drops the ending (2-3 letters on long words). */
+	public static String rootRu(String word) {
+		String w = word.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}]", "");
+		if (w.length() > 6) return w.substring(0, w.length() - 3);
+		return w.length() > 4 ? w.substring(0, w.length() - 2) : w;
+	}
+
+	/** English root for hint matching: drops -ing/-ed/-es/-s/-e. */
+	public static String rootEn(String w) {
+		for (String suf : new String[]{"ing", "ed", "es", "s", "e", "y"}) {
+			if (w.length() - suf.length() >= 4 && w.endsWith(suf)) return w.substring(0, w.length() - suf.length());
+		}
+		return w;
 	}
 
 	public static String stemRu(String word) {

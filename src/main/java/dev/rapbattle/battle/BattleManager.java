@@ -1063,6 +1063,13 @@ public final class BattleManager {
 						Battle b = byPlayer(p.getUuid());
 						if (b != null) b.onGaze(p);
 					}
+					case "ping" -> {
+						// 6.42: clock sync - echo the client's time with ours, so every client runs the beat on server time.
+						BattleView pong = new BattleView();
+						pong.type = "pong";
+						pong.pingT0 = o.has("t0") ? o.get("t0").getAsLong() : 0L;
+						ServerPlayNetworking.send(p, new Payloads.StateS2C(pong.toJson()));
+					}
 					case "keystatus" -> {
 						// Only whether the keys are set, never the keys.
 						BattleView kv = new BattleView();

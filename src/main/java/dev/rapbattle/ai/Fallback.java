@@ -284,8 +284,8 @@ public final class Fallback {
 						boolean matched;
 						if (ru) {
 							String last = lastWord(w).toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}]", "");
-							String stem = last.length() > 4 ? last.substring(0, last.length() - 2) : last;
-							matched = !barText.isBlank() && !stem.isEmpty() && barText.contains(stem);
+							String stem = dev.rapbattle.battle.Scoring.rootRu(last);
+							matched = !barText.isBlank() && !stem.isEmpty() && barText.toLowerCase(Locale.ROOT).replace('ё', 'е').contains(stem);
 						} else {
 							matched = !barText.isBlank() && matchesEn(barText, enWords, w);
 						}
@@ -382,6 +382,9 @@ public final class Fallback {
 				|| words.contains(cand + "ed") || words.contains(cand + "d")) return true;
 			if (cand.endsWith("s") && cand.length() > 3 && words.contains(cand.substring(0, cand.length() - 1))) return true;
 		}
+		// 6.42: the hint word may come with another ending or a prefix.
+		String root = dev.rapbattle.battle.Scoring.rootEn(target);
+		if (root.length() >= 4) for (String w : words) if (w.contains(root)) return true;
 		return false;
 	}
 }

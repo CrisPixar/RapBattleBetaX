@@ -585,7 +585,7 @@ public final class Llm {
 				ВАЖНО: строки с пометкой «(промолчал такт)» уже получили 0 автоматически — НЕ оценивай их и НЕ включай в массив lines!
 				Оценивай ТОЛЬКО непустые строки, указывая точный номер строки `line` из списка.
 				Рубрика для каждой непустой строки:
-				- rhyme (0..2): 0 — мимо заданной рифмы, 1 — неточная рифма / созвучие / искажение STT, 2 — точная рифма в конце строки. Если у строки указано «СВОЯ РИФМА к предыдущей», оценивай, зарифмовал ли игрок свою строку с концом предыдущей строки!
+				- rhyme (0..2): у строки есть СЛОВО-ПОДСКАЗКА. Его нужно использовать в строке — в ЛЮБОМ месте и в ЛЮБОЙ форме: другое окончание, приставка, однокоренное слово засчитываются (бег → прибежал, бегущий). Ставить его в конец НЕ обязательно. 0 — подсказка не использована (и однокоренного нет), 1 — использована, но строка ни с чем не рифмуется, либо только созвучие / искажение STT, 2 — подсказка использована и конец строки рифмуется (с соседней строкой или с самой подсказкой). Если у строки указано «СВОЯ РИФМА к предыдущей», оценивай, зарифмовал ли игрок свою строку с концом предыдущей строки!
 				- meaning (0..3): 0 — бессмысленный набор слов ради рифмы, 1 — простая связная фраза, 2 — адресный наезд по теме или сопернику, 3 — яркий образ, игра слов или мощный панч.
 				- rebuttal (boolean): true, только если строка прямо отбивает или переворачивает конкретный тезис из куплета моба.
 				- note: дерзкая подпись до 30 символов по-русски («рифма в точку», «панч про шерсть», «ответ про лаву»). Слабую строку унизь: «вода», «мимо кассы», «уснул на бите».
@@ -601,7 +601,7 @@ public final class Llm {
 			for (PlayerVerse p : players) {
 				u.append("\nИгрок ").append(p.name()).append(" (по тактам):\n");
 				for (BarPrompt b : barsByPlayer.get(p.name())) {
-					String targetInfo = b.targetWord().isEmpty() ? "СВОЯ РИФМА к предыдущей строке" : "цель-рифма: «" + b.targetWord() + "»";
+					String targetInfo = b.targetWord().isEmpty() ? "СВОЯ РИФМА к предыдущей строке" : "слово-подсказка: «" + b.targetWord() + "»";
 					u.append("  ").append(b.line()).append(". [").append(targetInfo)
 						.append(" | тайминг: ").append(b.timing()).append("] → ")
 						.append(b.silent() ? "(промолчал такт)" : "«" + b.text() + "»").append('\n');
@@ -615,7 +615,7 @@ public final class Llm {
 				IMPORTANT: bars marked "(silent bar)" are already scored 0 automatically — DO NOT evaluate them and DO NOT include them in `lines`!
 				Evaluate ONLY non-silent bars, returning their exact 1-based `line` number from the list.
 				Rubric for each non-silent bar:
-				- rhyme (0..2): 0 — missed target rhyme, 1 — slant rhyme / near-homophone / STT typo, 2 — exact rhyme landed at bar end. If a bar says "OWN RHYME to previous bar", judge whether it rhymes with the end of the previous bar!
+				- rhyme (0..2): every bar has a HINT WORD. The player must use it in the bar — ANYWHERE and in ANY form: another ending, a prefix, a word with the same root all count (break -> breaking, unbreakable). It does NOT have to be the last word. 0 — hint word not used (no same-root word either), 1 — used but the bar does not rhyme with anything, or only a near-homophone / STT typo, 2 — hint word used and the bar ends on a rhyme (with the neighbouring bar or with the hint word). If a bar says "OWN RHYME to previous bar", judge whether it rhymes with the end of the previous bar!
 				- meaning (0..3): 0 — incoherent word salad, 1 — simple coherent line, 2 — aimed diss at opponent/topic, 3 — vivid image, wordplay, or hard punchline.
 				- rebuttal (boolean): true only if the bar directly counters or flips a specific claim from the mob's verse.
 				- note: punchy screen label up to 30 chars in English ("dead-on rhyme", "wool punchline", "flipped lava diss"). Humiliate weak bars: "filler", "missed the bus", "fell asleep on the beat".
@@ -631,7 +631,7 @@ public final class Llm {
 			for (PlayerVerse p : players) {
 				u.append("\nPlayer ").append(p.name()).append(" (bar by bar):\n");
 				for (BarPrompt b : barsByPlayer.get(p.name())) {
-					String targetInfo = b.targetWord().isEmpty() ? "OWN RHYME to previous bar" : "target rhyme: \"" + b.targetWord() + "\"";
+					String targetInfo = b.targetWord().isEmpty() ? "OWN RHYME to previous bar" : "hint word: \"" + b.targetWord() + "\"";
 					u.append("  ").append(b.line()).append(". [").append(targetInfo)
 						.append(" | timing: ").append(b.timing()).append("] → ")
 						.append(b.silent() ? "(silent bar)" : "\"" + b.text() + "\"").append('\n');
@@ -732,7 +732,7 @@ public final class Llm {
 				Player 1 rapped FIRST to open the battle (rebuttal = false for Player 1). Player 2 rapped SECOND after hearing Player 1 and could directly answer/flip Player 1's disses even across languages (rebuttal = true when countering Player 1's points).
 				DO NOT evaluate or include "(silent bar)" entries in `lines` (they automatically score 0).
 				Use ONE fair scale for both languages:
-				- rhyme (0..2): 0 missed target rhyme, 1 slant rhyme / STT near-match, 2 exact target rhyme in that player's language.
+				- rhyme (0..2): every bar has a HINT WORD. The player must use it in the bar — ANYWHERE and in ANY form: another ending, a prefix, a word with the same root all count (break -> breaking, unbreakable). It does NOT have to be the last word. 0 — hint word not used (no same-root word either), 1 — used but the bar does not rhyme with anything, or only a near-homophone / STT typo, 2 — hint word used and the bar ends on a rhyme (with the neighbouring bar or with the hint word). Judge it in that player's language.
 				- meaning (0..3): 0 word salad, 1 simple coherent bar, 2 aimed diss, 3 vivid punchline/wordplay.
 				- rebuttal (boolean): true only when Player 2 directly counters a point from Player 1's verse.
 				- noteRu (Russian, <=30 chars) and noteEn (English, <=30 chars) for every evaluated bar.
@@ -741,13 +741,13 @@ public final class Llm {
 				""" + Repeats.rule(Lang.EN) + tone(Lang.EN);
 			u.append("Player 1 (rapped FIRST, language ").append(Lang.isRu(langFirst) ? "Russian" : "English").append(") — ").append(first.name()).append(":\n");
 			for (BarPrompt b : bars1) {
-				u.append("  ").append(b.line()).append(". [target rhyme: \"").append(b.targetWord()).append("\" | timing: ").append(b.timing()).append("] → ")
+				u.append("  ").append(b.line()).append(". [hint word: \"").append(b.targetWord()).append("\" | timing: ").append(b.timing()).append("] → ")
 					.append(b.silent() ? "(silent bar)" : "\"" + b.text() + "\"").append('\n');
 			}
 			appendRepeats(u, first.name(), bars1, langFirst);
 			u.append("\nPlayer 2 (rapped SECOND — could answer Player 1, language ").append(Lang.isRu(langSecond) ? "Russian" : "English").append(") — ").append(second.name()).append(":\n");
 			for (BarPrompt b : bars2) {
-				u.append("  ").append(b.line()).append(". [target rhyme: \"").append(b.targetWord()).append("\" | timing: ").append(b.timing()).append("] → ")
+				u.append("  ").append(b.line()).append(". [hint word: \"").append(b.targetWord()).append("\" | timing: ").append(b.timing()).append("] → ")
 					.append(b.silent() ? "(silent bar)" : "\"" + b.text() + "\"").append('\n');
 			}
 			appendRepeats(u, second.name(), bars2, langSecond);
@@ -823,7 +823,7 @@ public final class Llm {
 		u.append(first ? "\nИгрок 1 (читал ПЕРВЫМ, задавал тему) — " : "\nИгрок 2 (читал ВТОРЫМ, мог отвечать Игроку 1) — ")
 			.append(p.name()).append(":\n");
 		for (BarPrompt b : bars) {
-			u.append("  ").append(b.line()).append(". [цель-рифма: «").append(b.targetWord())
+			u.append("  ").append(b.line()).append(". [слово-подсказка: «").append(b.targetWord())
 				.append("» | тайминг: ").append(b.timing()).append("] → ")
 				.append(b.silent() ? "(промолчал такт)" : "«" + b.text() + "»").append('\n');
 		}
@@ -834,7 +834,7 @@ public final class Llm {
 		u.append(first ? "\nPlayer 1 (rapped FIRST, opened the battle) — " : "\nPlayer 2 (rapped SECOND, could rebut Player 1) — ")
 			.append(p.name()).append(":\n");
 		for (BarPrompt b : bars) {
-			u.append("  ").append(b.line()).append(". [target rhyme: \"").append(b.targetWord())
+			u.append("  ").append(b.line()).append(". [hint word: \"").append(b.targetWord())
 				.append("\" | timing: ").append(b.timing()).append("] → ")
 				.append(b.silent() ? "(silent bar)" : "\"" + b.text() + "\"").append('\n');
 		}

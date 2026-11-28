@@ -1006,20 +1006,18 @@ public class Battle {
 		int[] out = new int[mine.size()];
 		for (int i = 0; i < mine.size(); i++) {
 			BattleView.Row row = mine.get(i);
-			String target = ru ? stemRu(Fallback.lastWord(row.word)) : lastWordEn(row.word);
+			// 6.42: the word is only a hint and can sit anywhere, so the timing is the line's END: its last word
+			// against the 4th beat.
 			double expected = (row.startBeat + 3) * (double) beatMs;
-			double best = Double.MAX_VALUE;
+			double lo = (row.startBeat - 0.45) * (double) beatMs, hi = (row.startBeat + 4.35) * (double) beatMs;
+			double lastAt = Double.NaN;
 			for (dev.rapbattle.ai.Transcriber.Word w : r.words()) {
-				if (ru) {
-					String ws = stemRu(w.text());
-					if (!ws.startsWith(target) && !target.startsWith(ws)) continue;
-					if (ws.length() < 3) continue;
-				} else {
-					if (!matchesEn(w.text(), target)) continue;
-				}
 				double at = start + w.start() * 1000;
-				best = Math.min(best, Math.abs(at - expected) / beatMs);
+				if (at < lo || at > hi) continue;
+				if (w.text().replaceAll("[^\\p{L}]", "").length() < 2) continue;
+				if (Double.isNaN(lastAt) || at > lastAt) lastAt = at;
 			}
+			double best = Double.isNaN(lastAt) ? Double.MAX_VALUE : Math.abs(lastAt - expected) / beatMs;
 			out[i] = best <= 0.3 ? 2 : best <= 0.7 ? 1 : 0;
 		}
 		return out;

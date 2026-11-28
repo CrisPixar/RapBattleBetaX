@@ -26,6 +26,10 @@ public class BattleView {
 	public long beatMs = 667;
 	/** Milliseconds since beat 0 of the current round when the packet was sent (negative before it starts). */
 	public long beatElapsedMs;
+	/** 6.42: server time when the packet was written; with the client's clock offset it pins the beat to real time. */
+	public long serverNow;
+	/** 6.42: "pong" answer - the client's send time echoed back. */
+	public long pingT0;
 	public long lobbyMsLeft;
 
 	public int round = 1;
@@ -236,9 +240,12 @@ public class BattleView {
 		}
 	}
 
-	public String toJson() { return GSON.toJson(this); }
+	public String toJson() {
+		serverNow = dev.rapbattle.Clock.now();
+		return GSON.toJson(this);
+	}
 
 	public static BattleView fromJson(String json) { return GSON.fromJson(json, BattleView.class); }
 
-	public BattleView copy() { return fromJson(toJson()); }
+	public BattleView copy() { return fromJson(GSON.toJson(this)); }
 }

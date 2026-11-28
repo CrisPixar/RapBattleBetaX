@@ -148,6 +148,7 @@ public final class ClientBattle {
 				inviteAt = System.currentTimeMillis();
 				ui(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 1.2f, 0.8f);
 			}
+			case "pong" -> onPong(v);
 			case "keys" -> KeysScreen.serverStatus(v.keysLlm, v.keysStt);
 			case "style_status" -> StyleScreen.serverStatus(v.playerRespect, v.playerStyle, v.playerGateSummary);
 			case "invite_close" -> {
@@ -171,8 +172,16 @@ public final class ClientBattle {
 				long expected = sameTimeline ? clockOf(view, receivedAt, now) : Long.MIN_VALUE;
 				view = v;
 				receivedAt = now;
-				// Re-sync the clock only when it drifted; avoids jitter from network latency.
-				if (expected != Long.MIN_VALUE && Math.abs(expected - v.beatElapsedMs) < 120) receivedAt = now - (expected - v.beatElapsedMs);
+				if (offsetKnown && v.serverNow > 0) {
+					// 6.42: the packet's server time mapped onto our clock - network delay no longer shifts the beat,
+					// so the host and a friend over the internet see the same line at the same moment.
+					long at = v.serverNow - serverOffset;
+					long synced = clockOf(v, at, now);
+					receivedAt = expected != Long.MIN_VALUE && Math.abs(expected - synced) < 15 ? now - (expected - v.beatElapsedMs) : at;
+				} else if (expected != Long.MIN_VALUE && Math.abs(expected - v.beatElapsedMs) < 120) {
+					// No clock sync yet: re-sync only when it drifted; avoids jitter from network latency.
+					receivedAt = now - (expected - v.beatElapsedMs);
+				}
 				int key = v.id * 100 + v.round;
 				if ("TIMELINE".equals(v.phase) && key != timelineKey) {
 					timelineKey = key;
@@ -219,6 +228,43 @@ public final class ClientBattle {
 	}
 
 	// ------------------------------------------------------------------ clock
+
+	/** serverTime - clientTime, from the ping with the shortest round trip (NTP-style). */
+	private static long serverOffset;
+	private static boolean offsetKnown;
+	private static long bestRtt = Long.MAX_VALUE;
+	private static long bestRttAt;
+	private static long lastPingAt;
+	private static int pingBurst;
+
+	private static void onPong(BattleView v) {
+		long t1 = System.currentTimeMillis();
+		long rtt = t1 - v.pingT0;
+		if (v.pingT0 <= 0 || rtt < 0 || rtt > 5000 || v.serverNow <= 0) return;
+		// The best sample wins; it ages out after a minute so a changed route is picked up.
+		if (rtt <= bestRtt || t1 - bestRttAt > 60_000) {
+			bestRtt = rtt;
+			bestRttAt = t1;
+			serverOffset = v.serverNow + rtt / 2 - t1;
+			offsetKnown = true;
+		}
+	}
+
+	/** Pings: a burst of five when a battle shows up, then one every 3 s while in it. */
+	private static void pingClock(long now) {
+		if (view == null) {
+			pingBurst = 0;
+			return;
+		}
+		long gap = pingBurst < 5 ? 150 : 3000;
+		if (now - lastPingAt < gap) return;
+		lastPingAt = now;
+		pingBurst++;
+		ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"ping\",\"t0\":" + now + "}"));
+	}
+
+	/** Estimated server-client offset and round trip, for the debug log. */
+	public static String clockInfo() { return offsetKnown ? "offset=" + serverOffset + "ms rtt=" + bestRtt + "ms" : "not synced"; }
 
 	private static long clockOf(BattleView v, long at, long now) { return v.beatElapsedMs + (now - at); }
 
@@ -302,6 +348,7 @@ public final class ClientBattle {
 	public static void pump() {
 		BeatPlayer.update();
 		long now = System.currentTimeMillis();
+		pingClock(now);
 		if (invite != null && now - inviteAt > 30000) invite = null;
 		if (choice != null) {
 			if (isLookingAtChoiceMob()) choiceLookAt = now;

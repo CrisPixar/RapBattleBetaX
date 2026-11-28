@@ -114,8 +114,11 @@ public class BlingFeature extends FeatureRenderer<LivingEntityRenderState, Entit
 					float ground = 24f; // model space: y grows down, the feet stand at 24 pixels
 					float top = Math.min(py + 1.5f, ground - 2f);
 					Part body = new Part(new Matrix4f(m.peek().getPositionMatrix()), new Matrix3f(m.peek().getNormalMatrix()), c);
+					// 6.42: the clip holds the HANDLE and the mesh looks at the mouth (it used to be reversed: the mesh head
+					// lay on the stand and the handle poked the mob's face).
 					m.push();
-					m.translate(px / 16f, py / 16f, (pz + 3.75f) / 16f);
+					m.translate(px / 16f, py / 16f, (pz - 1.5f) / 16f);
+					m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(180f));
 					MicModel.render(m, q, light, 1 / 16f, null);
 					m.pop();
 					draw(m, body, q, light, Blocks.BLACK_CONCRETE.getDefaultState(), px, py + 1.0f, pz - 0.6f, 1.0f, 2.0f, 1.0f);
@@ -126,7 +129,8 @@ public class BlingFeature extends FeatureRenderer<LivingEntityRenderState, Entit
 					m.push();
 					m.peek().getPositionMatrix().set(head.pos());
 					m.peek().getNormalMatrix().set(head.normal());
-					m.translate(cx / 16f, mouthY / 16f, (mz + 3.75f) / 16f);
+					m.translate(cx / 16f, mouthY / 16f, (mz - 1.5f) / 16f);
+					m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(180f));
 					MicModel.render(m, q, light, 1 / 16f, null);
 					m.pop();
 					draw(m, head, q, light, Blocks.BLACK_CONCRETE.getDefaultState(), cx, mouthY + 1.0f, mz - 0.6f, 1.0f, 2.0f, 1.0f);

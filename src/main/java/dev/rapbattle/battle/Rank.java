@@ -108,7 +108,7 @@ public enum Rank {
 	public String judgeExpectation(String lang) {
 		if (Lang.isRu(lang)) {
 			String unified = "Шкала едина для всех рангов — не занижай и не завышай оценки из-за ранга соперника: "
-				+ "rhyme (0 мимо рифмы, 1 неточная рифма или созвучие/опечатка распознавания, 2 точная рифма в конце строки), "
+				+ "rhyme (0 слово-подсказка не использовано, 1 использовано без рифмы или только созвучие/опечатка распознавания, 2 подсказка использована в любом месте и форме и строка рифмуется), "
 				+ "meaning (0 тишина или бессмысленный набор слов, 1 простая связная фраза, 2 адресный наезд по теме или сопернику, "
 				+ "3 яркий образ, игра слов или жёсткий панч), rebuttal = true только за прямой ответ на тезис из куплета моба. ";
 			return unified + switch (this) {
@@ -121,7 +121,7 @@ public enum Rank {
 			};
 		}
 		String unifiedEn = "Use ONE consistent scale across all ranks — do not inflate or deflate player marks based on rank: "
-			+ "rhyme (0 missed rhyme, 1 slant rhyme or speech-to-text near-homophone, 2 exact target rhyme at line end), "
+			+ "rhyme (0 hint word not used, 1 used without a rhyme or only a speech-to-text near-homophone, 2 hint word used anywhere in any form and the bar rhymes), "
 			+ "meaning (0 silence or incoherent word salad, 1 simple coherent phrase, 2 targeted diss at the opponent/topic, "
 			+ "3 vivid imagery, wordplay, or hard punchline), rebuttal = true only when directly answering a point from the mob's verse. ";
 		return unifiedEn + switch (this) {
