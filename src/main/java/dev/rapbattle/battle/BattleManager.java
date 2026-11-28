@@ -502,11 +502,11 @@ public final class BattleManager {
 		long nowJ = dev.rapbattle.Clock.now();
 		DECLINED.values().removeIf(d -> nowJ > d.until());
 		for (ServerPlayerEntity other : challenger.getEntityWorld().getPlayers()) {
-			if (other == challenger || isBattling(other) || other.squaredDistanceTo(challenger) > r * r) continue;
-			if (other.isSpectator() || other.isCreative()) continue;
+			if (other == challenger || isBattling(other) || other.isSpectator()) continue;
 			Refused no = DECLINED.get(other.getUuid());
 			if (no != null && no.mob() == mob) continue;
-			if (!autoJoin) {
+			// 6.39: a player farther away (or in creative) gets the invite and is brought over if he accepts.
+			if (!autoJoin || other.isCreative() || other.squaredDistanceTo(challenger) > r * r) {
 				b.invite(other);
 				continue;
 			}

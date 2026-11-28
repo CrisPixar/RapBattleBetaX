@@ -308,7 +308,7 @@ public class Battle {
 		if (!invited.contains(p.getUuid())) return;
 		if (accept && phase == Phase.LOBBY && !hasPlayer(p.getUuid())
 			&& !BattleManager.isBattling(p)
-			&& p.getEntityWorld() == world && p.squaredDistanceTo(mob) <= 32 * 32) {
+			&& p.getEntityWorld() == world) {
 			BattleManager.clearPending(p);
 			String pl = Lang.of(p);
 			Outfit.Score score = Outfit.of(p, pl);
@@ -318,12 +318,17 @@ public class Battle {
 				invite(p); // re-send so the banner shows the current outfit
 				return;
 			}
+			Vec3d spot = bringToCrew(p);
 			addPlayer(p);
+			if (spot != null) anchors.put(p.getUuid(), spot);
 			broadcastChat(Text.translatable("rapbattle.battle.player_joined", p.getName().getString()).formatted(Formatting.AQUA));
 			broadcastState();
 		} else {
 			invited.remove(p.getUuid());
-			if (!accept) declinedInvite.add(p.getUuid());
+			if (!accept) {
+				declinedInvite.add(p.getUuid());
+				if (spectators.remove(p.getUuid())) sendEndTo(p);
+			}
 			BattleView close = new BattleView();
 			close.type = "invite_close";
 			close.id = id;
@@ -364,13 +369,36 @@ public class Battle {
 	 * too. Before 6.33 only those within the invite radius at the very moment of the challenge were asked.
 	 */
 	private void inviteLatecomers() {
-		double r = Math.max(cfg.inviteRadius, 24.0);
+		// 6.39: every free player of this world is asked, however far - accepting brings him to the crew.
 		for (ServerPlayerEntity other : world.getPlayers()) {
 			UUID u = other.getUuid();
-			if (hasPlayer(u) || invited.contains(u) || declinedInvite.contains(u) || other.isSpectator()) continue;
-			if (BattleManager.isBattling(other) || other.squaredDistanceTo(mob) > r * r) continue;
+			if (hasPlayer(u) || leftPlayers.contains(u) || invited.contains(u) || declinedInvite.contains(u) || other.isSpectator()) continue;
+			if (BattleManager.isBattling(other)) continue;
 			invite(other);
 		}
+	}
+
+	/**
+	 * 6.39: a player who accepted from afar is moved next to the challenger, facing the mob.
+	 * Returns the new spot, or null if he was close enough already.
+	 */
+	private Vec3d bringToCrew(ServerPlayerEntity p) {
+		if (players.isEmpty()) return null;
+		Vec3d c = anchors.get(players.get(0));
+		if (c == null || p.squaredDistanceTo(c) < 8 * 8) return null;
+		double dx = mob.getX() - c.x, dz = mob.getZ() - c.z;
+		double len = Math.max(0.5, Math.sqrt(dx * dx + dz * dz));
+		double sx = -dz / len, sz = dx / len;
+		Vec3d spot = null;
+		for (double off : new double[]{1.3, -1.3, 2.6, -2.6, 3.9, -3.9}) {
+			spot = safeSpot(c.x + sx * off, c.y, c.z + sz * off);
+			if (spot != null) break;
+		}
+		if (spot == null) spot = c;
+		if (p.hasVehicle()) p.stopRiding();
+		float yaw = (float) Math.toDegrees(Math.atan2(mob.getZ() - spot.z, mob.getX() - spot.x)) - 90f;
+		if (p.networkHandler != null) p.networkHandler.requestTeleport(spot.x, spot.y, spot.z, yaw, 0f);
+		return spot;
 	}
 
 	/** Hitting the battling mob or pressing R on it: the player wants in - join right away (lobby only). */
@@ -1972,6 +2000,8 @@ public class Battle {
 		double r2 = cfg.spectatorRadius * cfg.spectatorRadius;
 		for (ServerPlayerEntity p : world.getPlayers()) {
 			if (hasPlayer(p.getUuid())) continue;
+			// 6.39: who said no, gave up or left sees no battle HUD and hears no beat.
+			if (declinedInvite.contains(p.getUuid()) || leftPlayers.contains(p.getUuid())) continue;
 			if (p.squaredDistanceTo(mob) <= r2) {
 				spectators.add(p.getUuid());
 				send(p, sv);
