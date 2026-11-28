@@ -446,7 +446,8 @@ public class Battle {
 	public void holdLobbyForMenu() {
 		if (phase != Phase.LOBBY) return;
 		long now = dev.rapbattle.Clock.now();
-		lobbyEnd = Math.min(phaseStart + 60_000L, Math.max(lobbyEnd, now + 8_000L));
+		long cap = Math.max(phaseStart + 60_000L, lobbyEnd);
+		lobbyEnd = Math.min(cap, Math.max(lobbyEnd, now + 8_000L));
 	}
 
 	private int topicNow() {

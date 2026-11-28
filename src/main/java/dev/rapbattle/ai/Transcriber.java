@@ -107,7 +107,8 @@ public final class Transcriber {
 			field(body, boundary, "temperature", "0");
 			// Whisper uses the prompt as spelling hints; the rhyme words are the most likely words in the verse.
 			String prefix = Lang.isRu(lang) ? "Рэп-баттл. " : "Rap battle. ";
-			if (!hintWords.isEmpty()) field(body, boundary, "prompt", prefix + String.join(", ", hintWords));
+			List<String> realHints = hintWords.stream().filter(h -> h != null && !h.isBlank()).toList();
+			if (!realHints.isEmpty()) field(body, boundary, "prompt", prefix + String.join(", ", realHints));
 			body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"verse.wav\"\r\n"
 				+ "Content-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.UTF_8));
 			body.write(wav);

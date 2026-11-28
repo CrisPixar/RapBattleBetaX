@@ -106,6 +106,14 @@ public class ModeScreen extends Screen {
 		ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"mode\",\"hints\":" + hints + ",\"topic\":" + topic + "}"));
 	}
 
+	/** The call-out was answered: the caller's menu goes away. */
+	public static void closePvp() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		mc.execute(() -> {
+			if (mc.currentScreen instanceof ModeScreen s && s.pvp) s.close();
+		});
+	}
+
 	@Override
 	public void tick() {
 		long now = System.currentTimeMillis();

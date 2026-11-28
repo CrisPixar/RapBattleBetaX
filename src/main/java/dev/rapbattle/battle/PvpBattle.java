@@ -163,6 +163,13 @@ public final class PvpBattle {
 		close.id = id;
 		ServerPlayNetworking.send(p, new Payloads.StateS2C(close.toJson()));
 		ServerPlayerEntity from = p.getEntityWorld().getServer().getPlayerManager().getPlayer(inv.from());
+		if (from != null) {
+			// The caller's mode menu closes once the call-out is answered (a started battle would close it anyway).
+			BattleView mc = new BattleView();
+			mc.type = "pvp_mode_close";
+			mc.id = id;
+			ServerPlayNetworking.send(from, new Payloads.StateS2C(mc.toJson()));
+		}
 		if (from == null || dev.rapbattle.Clock.now() > inv.until()) return true;
 		if (!accept) {
 			from.sendMessage(Text.translatable("rapbattle.pvp.declined", p.getName().getString()).formatted(Formatting.GRAY), false);
@@ -331,7 +338,8 @@ public final class PvpBattle {
 				: RhymeBank.pickBlocks(LINES / 4, rnd, langOf(u), RecentRhymes.of(List.of(u)));
 			for (List<String> grp : blocks) words.addAll(grp);
 			RecentRhymes.remember(u, words);
-			rhymes.put(u, hints ? words.subList(0, LINES) : List.of());
+			// Freestyle keeps one empty slot per bar: scoring walks this list bar by bar.
+			rhymes.put(u, hints ? words.subList(0, LINES) : java.util.Collections.nCopies(LINES, ""));
 			BattleView.Segment seg = new BattleView.Segment();
 			seg.reader = names.get(u);
 			seg.leadInBeat = beat;
