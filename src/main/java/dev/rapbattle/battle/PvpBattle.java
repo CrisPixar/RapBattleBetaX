@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class PvpBattle {
 	private static final AtomicInteger IDS = new AtomicInteger(1_000_000);
 	static final List<PvpBattle> ALL = new ArrayList<>();
-	private record Invite(UUID from, int id, long until) {}
+	private record Invite(UUID from, int id, long until, BattleMode mode) {}
 	private static final Map<UUID, Invite> INVITES = new HashMap<>();
 
 	/** INTRO is sent as "PREP": the clients fly the camera around the two players, then the beat starts. */
@@ -95,16 +95,58 @@ public final class PvpBattle {
 		Invite pending = INVITES.get(to.getUuid());
 		if (pending != null && pending.from().equals(from.getUuid()) && now < pending.until()) return true; // already asked
 		int id = IDS.getAndIncrement();
-		INVITES.put(to.getUuid(), new Invite(from.getUuid(), id, now + 15000));
+		BattleMode mode = BattleManager.lastMode(from.getUuid());
+		if (mode.topic() == BattleMode.NONE && mode.hints()) mode = new BattleMode(true, BattleMode.RANDOM);
+		INVITES.put(to.getUuid(), new Invite(from.getUuid(), id, now + 25000, mode));
+		sendInvite(to, from.getName().getString(), id, mode);
+		// 6.43: the caller picks the mode while the other one decides; the invite shows it live.
+		BattleView menu = new BattleView();
+		menu.type = "pvp_mode";
+		menu.id = id;
+		menu.pvp = true;
+		menu.hints = mode.hints();
+		menu.topic = mode.topic();
+		ServerPlayNetworking.send(from, new Payloads.StateS2C(menu.toJson()));
+		from.sendMessage(Text.translatable("rapbattle.pvp.challenge_sent", to.getName().getString()).formatted(Formatting.GOLD), true);
+		return true;
+	}
+
+	private static void sendInvite(ServerPlayerEntity to, String fromName, int id, BattleMode mode) {
 		BattleView v = new BattleView();
 		v.type = "invite";
 		v.id = id;
 		v.pvp = true;
-		v.challenger = from.getName().getString();
+		v.challenger = fromName;
 		v.allowed = true;
+		v.hints = mode.hints();
+		v.topic = mode.topic();
 		ServerPlayNetworking.send(to, new Payloads.StateS2C(v.toJson()));
-		from.sendMessage(Text.translatable("rapbattle.pvp.challenge_sent", to.getName().getString()).formatted(Formatting.GOLD), true);
-		return true;
+	}
+
+	/** 6.43: the caller changed the mode in the menu - the open invite follows. */
+	public static void setInviteMode(ServerPlayerEntity from, boolean hints, int topic) {
+		BattleMode m = BattleMode.of(hints, topic);
+		if (m.topic() == BattleMode.NONE && m.hints()) m = new BattleMode(true, BattleMode.RANDOM);
+		BattleManager.rememberMode(from.getUuid(), m);
+		long now = dev.rapbattle.Clock.now();
+		for (Map.Entry<UUID, Invite> e : INVITES.entrySet()) {
+			Invite inv = e.getValue();
+			if (!inv.from().equals(from.getUuid()) || now > inv.until()) continue;
+			e.setValue(new Invite(inv.from(), inv.id(), Math.max(inv.until(), now + 15000), m));
+			ServerPlayerEntity to = from.getEntityWorld().getServer().getPlayerManager().getPlayer(e.getKey());
+			if (to != null) sendInvite(to, from.getName().getString(), inv.id(), m);
+		}
+	}
+
+	/** The caller opened the menu: the invite does not run out under him. */
+	public static void holdInvite(ServerPlayerEntity from) {
+		long now = dev.rapbattle.Clock.now();
+		for (Map.Entry<UUID, Invite> e : INVITES.entrySet()) {
+			Invite inv = e.getValue();
+			if (inv.from().equals(from.getUuid()) && now <= inv.until()) {
+				e.setValue(new Invite(inv.from(), inv.id(), Math.max(inv.until(), now + 15000), inv.mode()));
+			}
+		}
 	}
 
 	private static boolean busy(ServerPlayerEntity p) {
@@ -135,7 +177,7 @@ public final class PvpBattle {
 		if (busy(from) || busy(p)) return true;
 		BattleManager.clearPending(from);
 		BattleManager.clearPending(p);
-		ALL.add(new PvpBattle(id, from, p));
+		ALL.add(new PvpBattle(id, from, p, inv.mode()));
 		return true;
 	}
 
@@ -220,8 +262,14 @@ public final class PvpBattle {
 
 	// ------------------------------------------------------------------ setup
 
-	private PvpBattle(int id, ServerPlayerEntity pa, ServerPlayerEntity pb) {
+	/** 6.43: hints or freestyle, and the topic in play (resolved, 0 = none). */
+	private final boolean hints;
+	private final int topic;
+
+	private PvpBattle(int id, ServerPlayerEntity pa, ServerPlayerEntity pb, BattleMode mode) {
 		this.id = id;
+		this.hints = mode == null || mode.hints();
+		this.topic = mode == null ? 0 : BattleMode.resolve(mode.topic(), new Random());
 		this.lang = Lang.of(pa);
 		langs.put(pa.getUuid(), Lang.of(pa));
 		langs.put(pb.getUuid(), Lang.of(pb));
@@ -261,6 +309,9 @@ public final class PvpBattle {
 		v.beatTrack = track == null ? null : track.id();
 		v.rounds = 1;
 		v.round = 1;
+		v.hints = hints;
+		v.topic = topic;
+		v.topicResolved = topic;
 		v.challenger = names.get(a);
 		v.mobName = names.get(b);
 		v.rankColor = 0xF07167;
@@ -280,7 +331,7 @@ public final class PvpBattle {
 				: RhymeBank.pickBlocks(LINES / 4, rnd, langOf(u), RecentRhymes.of(List.of(u)));
 			for (List<String> grp : blocks) words.addAll(grp);
 			RecentRhymes.remember(u, words);
-			rhymes.put(u, words.subList(0, LINES));
+			rhymes.put(u, hints ? words.subList(0, LINES) : List.of());
 			BattleView.Segment seg = new BattleView.Segment();
 			seg.reader = names.get(u);
 			seg.leadInBeat = beat;
@@ -288,7 +339,8 @@ public final class PvpBattle {
 			seg.startBeat = beat;
 			for (int i = 0; i < LINES; i++) {
 				BattleView.Row r = new BattleView.Row();
-				r.word = words.get(i);
+				r.word = hints ? words.get(i) : "";
+				r.freestyle = !hints;
 				r.color = COLORS[u.equals(a) ? 0 : 1];
 				r.reader = names.get(u);
 				ServerPlayerEntity p = player(u);
@@ -579,8 +631,10 @@ public final class PvpBattle {
 			boolean noStt = sttMissingPlayers.contains(a) && sttMissingPlayers.contains(b);
 			Llm.PlayerVerse vA = verses.get(0), vB = verses.get(1);
 			String lA = langOf(a), lB = langOf(b);
+			boolean bilingual = Lang.isRu(lA) != Lang.isRu(lB);
+			String modeNote = BattleMode.judgeNote(hints, topic, bilingual ? Lang.EN : lA);
 			pvpVerdictFuture = CompletableFuture.supplyAsync(() -> {
-				Llm.PvpVerdict pv = noStt ? null : Llm.judgePvp(vA, vB, lA, lB);
+				Llm.PvpVerdict pv = noStt ? null : Llm.judgePvp(vA, vB, lA, lB, modeNote);
 				if (pv == null) {
 					Llm.Verdict fRu = Fallback.judge(0, 0, verses, loudSnapshot, noStt, rnd, Lang.RU);
 					Llm.Verdict fEn = Fallback.judge(0, 0, verses, loudSnapshot, noStt, rnd, Lang.EN);

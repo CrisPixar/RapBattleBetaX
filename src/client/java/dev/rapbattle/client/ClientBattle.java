@@ -149,6 +149,7 @@ public final class ClientBattle {
 				ui(SoundEvents.BLOCK_NOTE_BLOCK_PLING, 1.2f, 0.8f);
 			}
 			case "pong" -> onPong(v);
+			case "pvp_mode" -> ModeScreen.open(true, v.hints, v.topic);
 			case "keys" -> KeysScreen.serverStatus(v.keysLlm, v.keysStt);
 			case "style_status" -> StyleScreen.serverStatus(v.playerRespect, v.playerStyle, v.playerGateSummary);
 			case "invite_close" -> {
@@ -190,6 +191,11 @@ public final class ClientBattle {
 				if (invite != null && invite.id == v.id) invite = null;
 				choice = null;
 				Intro.onState(v);
+				// 6.43: the challenger gets the mode menu as soon as his lobby opens (once per battle).
+				if ("LOBBY".equals(v.phase) && !v.spectator && isChallenger() && modeMenuFor != v.id) {
+					modeMenuFor = v.id;
+					ModeScreen.open(false, v.hints, v.topic);
+				}
 			}
 		}
 	}
@@ -681,6 +687,8 @@ public final class ClientBattle {
 			ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"skip_result\"}"));
 		}
 	}
+
+	private static int modeMenuFor = -1;
 
 	/** 0..1 while [N] is held in a battle; at 1 the player surrenders. */
 	public static float surrenderProgress;

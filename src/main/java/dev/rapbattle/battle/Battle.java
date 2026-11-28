@@ -138,7 +138,10 @@ public class Battle {
 	private final Set<UUID> wardenTriggered = new HashSet<>();
 	private final Map<UUID, Integer> playerNoise = new HashMap<>();
 	private List<String> targets = List.of();
-	private int chosenTopic;
+	private int chosenTopic = BattleMode.RANDOM;
+	/** 6.43: hint words (true) or freestyle. */
+	private boolean hints = true;
+	private int resolvedTopic = Integer.MIN_VALUE;
 	private boolean hasStyleBonus;
 	private int[] mobLiveDamages = new int[0];
 	private List<Llm.PlayerVerse> pendingVerses = List.of();
@@ -413,21 +416,48 @@ public class Battle {
 		answerInvite(p, true);
 	}
 
-	/** Challenger picks a battle topic in the lobby (1..3). */
+	/** Challenger picks a battle topic in the lobby (1..3 keys). */
 	public void setTopic(ServerPlayerEntity p, int topic) {
-		if (phase == Phase.LOBBY && p.getUuid().equals(players.get(0)) && topic >= 1 && topic <= 3) {
-			this.chosenTopic = topic;
-			broadcastState();
+		if (phase == Phase.LOBBY && p.getUuid().equals(players.get(0)) && topic >= 1 && topic <= BattleMode.TOPICS) {
+			setMode(p, hints, topic);
 		}
 	}
 
+	/** 6.43: the mode menu - hints or freestyle, and the topic. Only the challenger, only in the lobby. */
+	public void setMode(ServerPlayerEntity p, boolean hints, int topic) {
+		if (phase != Phase.LOBBY || players.isEmpty() || !p.getUuid().equals(players.get(0))) return;
+		BattleMode m = BattleMode.of(hints, topic);
+		this.hints = m.hints();
+		// "No topic" exists only in freestyle; with hints it means a random one.
+		this.chosenTopic = m.topic() == BattleMode.NONE && m.hints() ? BattleMode.RANDOM : m.topic();
+		BattleManager.rememberMode(p.getUuid(), new BattleMode(this.hints, this.chosenTopic));
+		holdLobbyForMenu();
+		broadcastState();
+	}
+
+	/** Applies the challenger's last mode as this battle's default. */
+	void applyMode(BattleMode m) {
+		if (m == null) return;
+		hints = m.hints();
+		chosenTopic = m.topic();
+	}
+
+	/** While the challenger is in the mode menu the lobby does not close under him (up to a minute in total). */
+	public void holdLobbyForMenu() {
+		if (phase != Phase.LOBBY) return;
+		long now = dev.rapbattle.Clock.now();
+		lobbyEnd = Math.min(phaseStart + 60_000L, Math.max(lobbyEnd, now + 8_000L));
+	}
+
+	private int topicNow() {
+		if (chosenTopic != BattleMode.RANDOM) return chosenTopic;
+		if (phase == Phase.LOBBY) return 0;
+		if (resolvedTopic == Integer.MIN_VALUE) resolvedTopic = BattleMode.resolve(BattleMode.RANDOM, rnd);
+		return resolvedTopic;
+	}
+
 	private String topicPromptText() {
-		return switch (chosenTopic) {
-			case 1 -> Lang.isRu(lang) ? "высмеять шмот, броню и понты соперника" : "roast the opponent's outfit, armor, and flex";
-			case 2 -> Lang.isRu(lang) ? "чей это район и биом, кто здесь хозяин" : "whose turf and biome this is, who runs the block";
-			case 3 -> Lang.isRu(lang) ? "жёсткий личный разбор без тормозов и пощады" : "brutal personal roast with no brakes and no mercy";
-			default -> "";
-		};
+		return BattleMode.prompt(topicNow(), lang);
 	}
 
 	/** 6.38: held [N] in a battle - the player gives up; it is not counted as "chickened out". */
@@ -1543,7 +1573,7 @@ public class Battle {
 
 	private BattleView.Row playerRow(UUID u, int i, int total, String word, int color, int beat) {
 		BattleView.Row r = new BattleView.Row();
-		r.freestyle = rank.level() >= 4 && (i + 1) % 4 == 0;
+		r.freestyle = !hints || rank.level() >= 4 && (i + 1) % 4 == 0;
 		r.word = r.freestyle ? "" : word;
 		r.color = color;
 		r.reader = names.get(u);
@@ -1602,9 +1632,11 @@ public class Battle {
 			for (Llm.MobLine l : mobLines) mobCopy.add(l.speaker() + ": " + l.text());
 			boolean noStt = !activePlayers().isEmpty() && activePlayers().stream().allMatch(sttMissingPlayers::contains);
 			String topicInfo = topicPromptText();
+			String modeNote = BattleMode.judgeNote(hints, topicNow(), lang);
 			List<String> roundTargets = List.copyOf(targets);
 			verdictFuture = CompletableFuture.supplyAsync(() -> {
 				String expectation = rank.judgeExpectation(lang)
+					+ (modeNote.isBlank() ? "" : " " + modeNote)
 					+ (topicInfo.isBlank() ? "" : (Lang.isRu(lang) ? " Тема баттла: " : " Battle topic: ") + topicInfo + ".")
 					+ (roundTargets.isEmpty() ? "" : (Lang.isRu(lang) ? " Слова-мишени моба: " : " Mob anchor targets: ") + String.join(", ", roundTargets) + ".")
 					+ " " + MobTricks.judgeHint(opp.profile().id(), lang);
@@ -1925,6 +1957,8 @@ public class Battle {
 		v.mobLosses = rec.losses();
 		v.mobStreak = rec.streak();
 		v.topic = chosenTopic;
+		v.hints = hints;
+		v.topicResolved = topicNow();
 		v.targets = new ArrayList<>(targets);
 		Gangs.Gang gang = Gangs.of(opp.profile());
 		v.gangColor = gang == null ? -1 : gang.color();
@@ -1973,6 +2007,8 @@ public class Battle {
 		v.lobbyMsLeft = phase == Phase.LOBBY ? Math.max(0, lobbyEnd - dev.rapbattle.Clock.now()) : 0;
 		v.beatElapsedMs = timeline ? dev.rapbattle.Clock.now() - beatZero : -1;
 		v.topic = chosenTopic;
+		v.hints = hints;
+		v.topicResolved = topicNow();
 		v.targets = new ArrayList<>(targets);
 		v.spectator = false;
 		BattleView sv = v.copy();

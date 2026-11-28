@@ -265,6 +265,12 @@ public final class BattleManager {
 	/** A player the mob refused over the outfit: a hit from him within this time is a fight, no second refusal. */
 	private static final long REFUSED_MS = 60_000;
 	private record Refused(MobEntity mob, long until) {}
+	/** 6.43: the mode each player picked last time - his default for the next battle. */
+	private static final Map<UUID, BattleMode> LAST_MODE = new java.util.concurrent.ConcurrentHashMap<>();
+
+	static void rememberMode(UUID u, BattleMode m) { LAST_MODE.put(u, m); }
+
+	static BattleMode lastMode(UUID u) { return LAST_MODE.getOrDefault(u, BattleMode.DEFAULT); }
 	/** 6.38: who pressed [N] on a mob's card - not auto-joined into that mob's battle. */
 	private static final Map<UUID, Refused> DECLINED = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final Map<UUID, Refused> REFUSED = new HashMap<>();
@@ -481,6 +487,7 @@ public final class BattleManager {
 		if (isBattling(challenger)) return byPlayer(challenger.getUuid());
 		clearPending(challenger);
 		Battle b = new Battle(challenger, mob, precheckedGate);
+		b.applyMode(lastMode(challenger.getUuid()));
 		BATTLES.add(b);
 		// 6.35: a friend who hit the same mob a moment ago has his own choice card on it - he joins this battle instead.
 		for (UUID other : new ArrayList<>(PENDING.keySet())) {
@@ -1020,6 +1027,19 @@ public final class BattleManager {
 					case "skip_result" -> {
 						Battle b = byPlayer(p.getUuid());
 						if (b != null) b.skipResult(p);
+					}
+					case "mode" -> {
+						// 6.43: the mode menu. In a lobby it sets the battle; with an outgoing PvP call-out it updates the invite.
+						boolean hintsOn = !o.has("hints") || o.get("hints").getAsBoolean();
+						int topicId = o.has("topic") ? o.get("topic").getAsInt() : BattleMode.RANDOM;
+						Battle b = byPlayer(p.getUuid());
+						if (b != null) b.setMode(p, hintsOn, topicId);
+						else PvpBattle.setInviteMode(p, hintsOn, topicId);
+					}
+					case "mode_menu" -> {
+						Battle b = byPlayer(p.getUuid());
+						if (b != null && b.challenger() == p) b.holdLobbyForMenu();
+						else PvpBattle.holdInvite(p);
 					}
 					case "topic" -> {
 						Battle b = byPlayer(p.getUuid());

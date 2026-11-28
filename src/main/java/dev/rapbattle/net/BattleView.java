@@ -71,6 +71,10 @@ public class BattleView {
 	public List<String> targets = new ArrayList<>();
 	/** Chosen lobby topic: 0 = random, 1 = outfit/flex, 2 = turf/biome, 3 = no brakes. */
 	public int topic;
+	/** 6.43: false = freestyle (no hint words). */
+	public boolean hints = true;
+	/** 6.43: the topic actually in play (a RANDOM choice resolved), 0 = none / not decided yet. */
+	public int topicResolved;
 	/** Whether the receiving player still has their once-per-round rhyme reroll. */
 	public boolean canReroll = true;
 	/** One-line hint about this mob's trick, shown in the lobby. */

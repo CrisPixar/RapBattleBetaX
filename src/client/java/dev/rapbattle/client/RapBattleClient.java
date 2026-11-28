@@ -17,10 +17,12 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
 public class RapBattleClient implements ClientModInitializer {
-	private static KeyBinding accept, decline, rap, skip;
+	private static KeyBinding accept, decline, rap, skip, mode;
 
 	static String rapKeyName() { return keyName(rap, "R"); }
 	static String declineKeyName() { return keyName(decline, "N"); }
+
+	static String modeKeyName() { return keyName(mode, "M"); }
 
 	/** Short name of the attack key ("LMB" / "ЛКМ" by default). */
 	static String attackKeyName() {
@@ -98,6 +100,7 @@ public class RapBattleClient implements ClientModInitializer {
 		decline = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rapbattle.decline", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_N, category));
 		rap = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rapbattle.rap", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, category));
 		skip = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rapbattle.skip", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_SPACE, category));
+		mode = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rapbattle.mode", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, category));
 
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.StateS2C.ID, (payload, ctx) -> ClientBattle.onPacket(payload.json()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.MobBadgesS2C.ID, (payload, ctx) -> ctx.client().execute(() -> MobBadgeFx.onPacket(payload)));
@@ -121,6 +124,9 @@ public class RapBattleClient implements ClientModInitializer {
 			while (accept.wasPressed()) ClientBattle.pressAccept();
 			while (decline.wasPressed()) ClientBattle.pressDecline();
 			while (rap.wasPressed()) ClientBattle.pressRap();
+			while (mode.wasPressed()) {
+				if (ClientBattle.inLobbyChallenger()) ModeScreen.open(false, ClientBattle.view.hints, ClientBattle.view.topic);
+			}
 			pollTopicKeys(client);
 			fixKeyConflicts(client);
 			pollSkipKey(client);

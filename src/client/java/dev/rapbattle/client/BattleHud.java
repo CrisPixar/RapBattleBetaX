@@ -63,6 +63,11 @@ public final class BattleHud {
 					default -> {}
 				}
 				drawSurrender(ctx, tr, v, w, h);
+				// 6.43: the topic stays in view while reading.
+				if ("TIMELINE".equals(v.phase) && (v.topicResolved > 0 || !v.hints)) {
+					String mt = modeLine(v.hints, v.topic, v.topicResolved);
+					ctx.drawTextWithShadow(tr, mt, w - tr.getWidth(mt) - 6, h - 12, 0xFFFFE07A);
+				}
 			}
 		}
 		if (ClientBattle.choice != null) drawChoice(ctx, tr, ClientBattle.choice, w, h);
@@ -248,16 +253,25 @@ public final class BattleHud {
 		}
 
 		long secs = (v.lobbyMsLeft + 999) / 1000;
+		// 6.43: the battle mode and topic for everyone; the challenger can reopen the menu.
+		ctx.drawCenteredTextWithShadow(tr, modeLine(v.hints, v.topic, v.topicResolved), mid, h - 54, 0xFFFFE07A);
 		if (ClientBattle.isChallenger()) {
-			String t1 = (v.topic == 1 ? "§e" : "§7") + I18n.translate("rapbattle.hud.topic_1");
-			String t2 = (v.topic == 2 ? "§e" : "§7") + I18n.translate("rapbattle.hud.topic_2");
-			String t3 = (v.topic == 3 ? "§e" : "§7") + I18n.translate("rapbattle.hud.topic_3");
-			ctx.drawCenteredTextWithShadow(tr, I18n.translate("rapbattle.hud.topic_pick", t1 + "  ·  " + t2 + "  ·  " + t3), mid, h - 42, TEXT);
+			ctx.drawCenteredTextWithShadow(tr, I18n.translate("rapbattle.hud.mode_change", RapBattleClient.modeKeyName()), mid, h - 42, DIM);
 		}
 		String bottom = ClientBattle.isChallenger()
 			? I18n.translate("rapbattle.hud.lobby_challenger", secs)
 			: I18n.translate("rapbattle.hud.lobby_wait", secs);
 		ctx.drawCenteredTextWithShadow(tr, bottom, mid, h - 30, DIM);
+	}
+
+	/** "Mode: freestyle · Topic: whose turf" */
+	static String modeLine(boolean hints, int topic, int resolved) {
+		String mode = I18n.translate(hints ? "rapbattle.mode.hints" : "rapbattle.mode.free");
+		int t = resolved > 0 ? resolved : topic;
+		String top = t > 0 ? I18n.translate("rapbattle.topic." + t)
+			: t == 0 && !hints ? I18n.translate("rapbattle.mode.topic_none")
+			: I18n.translate("rapbattle.mode.topic_random");
+		return I18n.translate("rapbattle.hud.mode_line", mode, top);
 	}
 
 	private static String statLine(BattleView.Member m) {
@@ -356,6 +370,7 @@ public final class BattleHud {
 			: v.mobTeam.size() > 1 ? I18n.translate("rapbattle.hud.prep_crew", v.mobName, dots)
 			: I18n.translate("rapbattle.hud.prep_mob", v.mobName, dots);
 		ctx.drawCenteredTextWithShadow(tr, who, w / 2, h / 2 - 6, DIM);
+		ctx.drawCenteredTextWithShadow(tr, modeLine(v.hints, v.topic, v.topicResolved), w / 2, h / 2 + 8, 0xFFFFE07A);
 	}
 
 	// ------------------------------------------------------------------ timeline
@@ -814,6 +829,7 @@ public final class BattleHud {
 		long since = now - inviteAt;
 		String s1 = inv.pvp ? I18n.translate("rapbattle.hud.invite_pvp", inv.challenger)
 			: I18n.translate("rapbattle.hud.invite_mob", inv.challenger, inv.mobName, inv.rankArmor);
+		if (inv.pvp) s1 = s1 + "  ·  " + modeLine(inv.hints, inv.topic, 0);
 		String s2 = inv.pvp ? I18n.translate("rapbattle.hud.invite_pvp_keys")
 			: inv.allowed ? I18n.translate(inv.boss ? "rapbattle.hud.invite_boss_keys" : "rapbattle.hud.invite_keys")
 			: I18n.translate("rapbattle.hud.invite_outfit", inv.requiredOutfit, inv.yourOutfit);
