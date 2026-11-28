@@ -402,6 +402,13 @@ public class Battle {
 		};
 	}
 
+	/** 6.38: held [N] in a battle - the player gives up; it is not counted as "chickened out". */
+	public void surrender(ServerPlayerEntity p) {
+		if (finished || p == null || !hasPlayer(p.getUuid()) || isResolving()) return;
+		broadcastChat(Text.translatable("rapbattle.battle.surrendered", p.getName().getString()).formatted(Formatting.GRAY));
+		onPlayerLeft(p.getUuid());
+	}
+
 	public void onPlayerLeft(UUID uuid) {
 		if (!hasPlayer(uuid)) {
 			invited.remove(uuid);
@@ -428,6 +435,7 @@ public class Battle {
 		// Coop partner left in LOBBY: remove completely so they aren't included in timeline/rewards.
 		ServerPlayerEntity leaver = player(uuid);
 		if (phase == Phase.LOBBY) {
+			declinedInvite.add(uuid); // said no in the lobby: not asked again
 			players.remove(uuid);
 			leftPlayers.remove(uuid);
 			names.remove(uuid);
@@ -533,7 +541,56 @@ public class Battle {
 		}
 	}
 
+	/**
+	 * 6.37: the crew stands shoulder to shoulder next to the challenger, facing the mob - before, everyone stayed
+	 * wherever he happened to be when he joined. A player without a safe spot beside him keeps his place.
+	 */
+	private void groupTeam() {
+		List<UUID> act = activePlayers();
+		if (act.size() < 2) return;
+		UUID lead = players.get(0);
+		Vec3d c = anchors.get(lead);
+		if (c == null) return;
+		double dx = mob.getX() - c.x, dz = mob.getZ() - c.z;
+		double len = Math.sqrt(dx * dx + dz * dz);
+		if (len < 0.5) return;
+		double sx = -dz / len, sz = dx / len;
+		int k = 0;
+		for (UUID u : act) {
+			if (u.equals(lead)) continue;
+			k++;
+			int side = k % 2 == 1 ? 1 : -1;
+			double off = 1.3 * ((k + 1) / 2);
+			Vec3d spot = safeSpot(c.x + sx * off * side, c.y, c.z + sz * off * side);
+			if (spot == null) spot = safeSpot(c.x - sx * off * side, c.y, c.z - sz * off * side);
+			if (spot == null) continue;
+			anchors.put(u, spot);
+			ServerPlayerEntity p = player(u);
+			if (p != null && p.networkHandler != null) {
+				float yaw = (float) Math.toDegrees(Math.atan2(mob.getZ() - spot.z, mob.getX() - spot.x)) - 90f;
+				p.networkHandler.requestTeleport(spot.x, spot.y, spot.z, yaw, 0f);
+			}
+		}
+	}
+
+	/** Feet on a solid block, two free blocks of air, no water or lava; looks one block up and down. */
+	private Vec3d safeSpot(double x, double y, double z) {
+		net.minecraft.util.math.BlockPos base = net.minecraft.util.math.BlockPos.ofFloored(x, y + 0.01, z);
+		for (int dy : new int[]{0, 1, -1}) {
+			net.minecraft.util.math.BlockPos feet = base.up(dy);
+			net.minecraft.util.math.BlockPos below = feet.down();
+			if (!world.getBlockState(below).isSolidBlock(world, below)) continue;
+			if (!world.getBlockState(feet).getCollisionShape(world, feet).isEmpty()) continue;
+			if (!world.getBlockState(feet.up()).getCollisionShape(world, feet.up()).isEmpty()) continue;
+			if (!world.getFluidState(feet).isEmpty() || !world.getFluidState(feet.up()).isEmpty()) continue;
+			if (world.getBlockState(feet).isIn(net.minecraft.registry.tag.BlockTags.FIRE)) continue;
+			return new Vec3d(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+		}
+		return null;
+	}
+
 	private void closeLobby() {
+		groupTeam();
 		setStage();
 		for (UUID u : new ArrayList<>(invited)) {
 			ServerPlayerEntity p = player(u);

@@ -62,6 +62,7 @@ public final class BattleHud {
 					}
 					default -> {}
 				}
+				drawSurrender(ctx, tr, v, w, h);
 			}
 		}
 		if (ClientBattle.choice != null) drawChoice(ctx, tr, ClientBattle.choice, w, h);
@@ -161,18 +162,49 @@ public final class BattleHud {
 		int cy = h / 2 - 14;
 		// Team on the left: head, nick, outfit.
 		int n = v.team.size();
-		int head = n > 2 ? 24 : 32;
-		int gap = 14;
-		int startX = mid / 2 - (n * head + (n - 1) * gap) / 2;
-		for (int i = 0; i < n; i++) {
-			BattleView.Member m = v.team.get(i);
-			int x = startX + i * (head + gap);
-			ctx.drawStrokedRectangle(x - 1, cy - head / 2 - 1, head + 2, head + 2, 0xFF4AA8FF);
-			drawHead(ctx, m.name, x, cy - head / 2, head);
-			ctx.drawCenteredTextWithShadow(tr, m.name, x + head / 2, cy + head / 2 + 4, CYAN);
-			ctx.drawCenteredTextWithShadow(tr, I18n.translate("rapbattle.hud.outfit", m.outfit), x + head / 2, cy + head / 2 + 15, DIM);
-			ctx.drawCenteredTextWithShadow(tr, statLine(m), x + head / 2, cy + head / 2 + 26, TEXT);
-			if (!m.title.isEmpty()) ctx.drawCenteredTextWithShadow(tr, "«" + m.title + "»", x + head / 2, cy + head / 2 + 37, 0xFFD08CF0);
+		if (n <= 1) {
+			int head = 32;
+			int x = mid / 2 - head / 2;
+			for (BattleView.Member m : v.team) {
+				ctx.drawStrokedRectangle(x - 1, cy - head / 2 - 1, head + 2, head + 2, 0xFF4AA8FF);
+				drawHead(ctx, m.name, x, cy - head / 2, head);
+				ctx.drawCenteredTextWithShadow(tr, m.name, x + head / 2, cy + head / 2 + 4, CYAN);
+				ctx.drawCenteredTextWithShadow(tr, I18n.translate("rapbattle.hud.outfit", m.outfit), x + head / 2, cy + head / 2 + 15, DIM);
+				ctx.drawCenteredTextWithShadow(tr, statLine(m), x + head / 2, cy + head / 2 + 26, TEXT);
+				if (!m.title.isEmpty()) ctx.drawCenteredTextWithShadow(tr, "«" + m.title + "»", x + head / 2, cy + head / 2 + 37, 0xFFD08CF0);
+			}
+		} else {
+			// 6.37: a crew is listed top to bottom - head on the left, its lines on the right - so the nicks, outfits
+			// and titles of two players no longer run over each other.
+			int head = n > 3 ? 20 : 28;
+			int rowH = Math.max(head, n > 3 ? 33 : 44) + 6;
+			int textW = 0;
+			for (BattleView.Member m : v.team) {
+				textW = Math.max(textW, tr.getWidth(m.name));
+				textW = Math.max(textW, tr.getWidth(I18n.translate("rapbattle.hud.outfit", m.outfit)));
+				textW = Math.max(textW, tr.getWidth(statLine(m)));
+				if (!m.title.isEmpty()) textW = Math.max(textW, tr.getWidth("«" + m.title + "»"));
+			}
+			textW = Math.min(textW, mid - head - 36);
+			int blockW = head + 8 + textW;
+			int x = Math.max(10, mid / 2 - blockW / 2);
+			int y0 = cy - (n * rowH) / 2;
+			for (int i = 0; i < n; i++) {
+				BattleView.Member m = v.team.get(i);
+				int y = y0 + i * rowH;
+				ctx.drawStrokedRectangle(x - 1, y - 1, head + 2, head + 2, 0xFF4AA8FF);
+				drawHead(ctx, m.name, x, y, head);
+				int tx = x + head + 8;
+				ctx.drawTextWithShadow(tr, fit(tr, m.name, textW), tx, y, CYAN);
+				ctx.drawTextWithShadow(tr, fit(tr, I18n.translate("rapbattle.hud.outfit", m.outfit), textW), tx, y + 10, DIM);
+				if (n > 3) {
+					String extra = m.title.isEmpty() ? statLine(m) : "«" + m.title + "»";
+					ctx.drawTextWithShadow(tr, fit(tr, extra, textW), tx, y + 20, m.title.isEmpty() ? TEXT : 0xFFD08CF0);
+				} else {
+					ctx.drawTextWithShadow(tr, fit(tr, statLine(m), textW), tx, y + 20, TEXT);
+					if (!m.title.isEmpty()) ctx.drawTextWithShadow(tr, fit(tr, "«" + m.title + "»", textW), tx, y + 30, 0xFFD08CF0);
+				}
+			}
 		}
 
 		// Mob on the right: icon, name, rank plate, mood, tags, record, team.
@@ -630,6 +662,26 @@ public final class BattleHud {
 			ctx.fill(w / 2 - tw / 2, 15 + top(v), w / 2 + tw / 2, 27 + top(v), 0xC0101018);
 			ctx.drawCenteredTextWithShadow(tr, line, w / 2, 17 + top(v), color);
 		}
+	}
+
+	/** 6.38: "[N] hold - give up" in the corner, a filling bar while it is held; "[N] - I'm out" in the lobby. */
+	private static void drawSurrender(DrawContext ctx, TextRenderer tr, BattleView v, int w, int h) {
+		String key = RapBattleClient.declineKeyName();
+		if ("LOBBY".equals(v.phase)) {
+			String s = I18n.translate("rapbattle.hud.lobby_out", key);
+			ctx.drawTextWithShadow(tr, s, 6, h - 12, DIM);
+			return;
+		}
+		if (!"PREP".equals(v.phase) && !"TIMELINE".equals(v.phase)) return;
+		String s = I18n.translate("rapbattle.hud.surrender_hold", key);
+		ctx.drawTextWithShadow(tr, s, 6, h - 12, DIM);
+		float p = ClientBattle.surrenderProgress;
+		if (p <= 0) return;
+		String t = I18n.translate("rapbattle.hud.surrendering");
+		int bw = Math.max(120, tr.getWidth(t) + 16), x = w / 2 - bw / 2, y = h / 2 + 30;
+		ctx.fill(x, y, x + bw, y + 22, 0xC0101018);
+		ctx.fill(x + 2, y + 14, x + 2 + Math.round((bw - 4) * p), y + 20, 0xFFE04848);
+		ctx.drawCenteredTextWithShadow(tr, t, w / 2, y + 3, 0xFFFF8080);
 	}
 
 	// ------------------------------------------------------------------ choice and invite

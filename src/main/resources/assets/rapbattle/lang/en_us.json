@@ -456,12 +456,12 @@
   "rapbattle.rank.armor_lower.diamond": "diamond",
   "rapbattle.rank.armor_lower.netherite": "netherite",
   "rapbattle.pvp.challenge_sent": "Challenge sent: %s is deciding whether to step up.",
-  "rapbattle.pvp.declined": "%s turned down the battle. Scared?",
+  "rapbattle.pvp.declined": "%s turned down the battle.",
   "rapbattle.pvp.different_world": "Opponent is in another dimension",
   "rapbattle.pvp.started": "Rap battle: %s vs %s! %s goes first.",
   "rapbattle.pvp.rank_armor": "PLAYER",
   "rapbattle.pvp.rank_street": "1v1",
-  "rapbattle.pvp.player_left": "%s bailed on the battle. %s wins.",
+  "rapbattle.pvp.player_left": "%s left the battle. %s wins.",
   "rapbattle.pvp.judge_species": "player vs player",
   "rapbattle.pvp.judge_expectation": "This is a battle between TWO PLAYERS, there is no mob: set mobVerse to 0. Compare the two players head-to-head; in comment say who cooked whom and how.",
   "rapbattle.pvp.win_ko": "%s beat %s by knockout",
@@ -575,5 +575,11 @@
   "rapbattle.progression.style_summary": "Access: %s · %s · %s",
   "rapbattle.progression.style_summary_off": "Access: all ranks ✔ (progression off)",
   "rapbattle.battle.join_late": "The battle is already on — you can only join in the lobby",
-  "rapbattle.battle.wait_invited": "Waiting for invited players %s more sec…"
+  "rapbattle.battle.wait_invited": "Waiting for invited players %s more sec…",
+  "rapbattle.pvp.surrendered": "%s gave up. %s wins.",
+  "rapbattle.battle.surrendered": "%s gave up.",
+  "rapbattle.battle.auto_joined": "You're in the battle against %s. Don't want to? Press [N].",
+  "rapbattle.hud.surrender_hold": "[%s] hold — give up",
+  "rapbattle.hud.surrendering": "Giving up…",
+  "rapbattle.hud.lobby_out": "[%s] — leave the battle"
 }

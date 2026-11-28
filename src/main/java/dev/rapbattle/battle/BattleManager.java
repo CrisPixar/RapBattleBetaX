@@ -265,6 +265,8 @@ public final class BattleManager {
 	/** A player the mob refused over the outfit: a hit from him within this time is a fight, no second refusal. */
 	private static final long REFUSED_MS = 60_000;
 	private record Refused(MobEntity mob, long until) {}
+	/** 6.38: who pressed [N] on a mob's card - not auto-joined into that mob's battle. */
+	private static final Map<UUID, Refused> DECLINED = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final Map<UUID, Refused> REFUSED = new HashMap<>();
 	/** A fist fight already started with this mob: further hits are just hits, no new choice and no new lines. */
 	private static final Map<UUID, Refused> BRAWLS = new HashMap<>();
@@ -320,6 +322,15 @@ public final class BattleManager {
 				mob.setTarget(null);
 				stareAt(mob, p, CHOICE_MS);
 				offerChoice(p, mob, true, sc);
+				// 6.38: friends next to it get the same card - any one presses [R] and the whole crew is in.
+				for (ServerPlayerEntity o2 : p.getEntityWorld().getPlayers()) {
+					if (o2 == p || o2.isSpectator() || o2.isCreative() || !o2.isAlive()) continue;
+					UUID u2 = o2.getUuid();
+					if (byPlayer(u2) != null || PvpBattle.byPlayer(u2) != null || PENDING.containsKey(u2)) continue;
+					if (o2.squaredDistanceTo(mob) > 24 * 24) continue;
+					Progression.StartCheck sc2 = Progression.canStart(o2, mob, true, 0, rnd);
+					if (sc2.allowed()) offerChoice(o2, mob, true, sc2);
+				}
 				break;
 			}
 		}
@@ -485,8 +496,24 @@ public final class BattleManager {
 		double r = mob instanceof net.minecraft.entity.boss.dragon.EnderDragonEntity
 			? Math.max(RapConfig.get().inviteRadius, 48.0)
 			: RapConfig.get().inviteRadius;
+		// 6.38: against a hostile mob the friends nearby are in right away (they can say no with [N]);
+		// other mobs and bosses still send an invite.
+		boolean autoJoin = mob instanceof net.minecraft.entity.mob.Monster && !Opponent.isBoss(mob);
+		long nowJ = dev.rapbattle.Clock.now();
+		DECLINED.values().removeIf(d -> nowJ > d.until());
 		for (ServerPlayerEntity other : challenger.getEntityWorld().getPlayers()) {
-			if (other != challenger && !isBattling(other) && other.squaredDistanceTo(challenger) <= r * r) b.invite(other);
+			if (other == challenger || isBattling(other) || other.squaredDistanceTo(challenger) > r * r) continue;
+			if (other.isSpectator() || other.isCreative()) continue;
+			Refused no = DECLINED.get(other.getUuid());
+			if (no != null && no.mob() == mob) continue;
+			if (!autoJoin) {
+				b.invite(other);
+				continue;
+			}
+			b.requestJoin(other);
+			if (b.hasPlayer(other.getUuid())) {
+				other.sendMessage(Text.translatable("rapbattle.battle.auto_joined", b.opp.name()).formatted(Formatting.AQUA), false);
+			}
 		}
 		b.broadcastState();
 		RapBattle.LOG.info("{} challenged {} ({}, {})", challenger.getName().getString(), b.opp.name(),
@@ -1028,6 +1055,7 @@ public final class BattleManager {
 					}
 					case "cancel" -> {
 						Pending pd = PENDING.remove(p.getUuid());
+						if (pd != null) DECLINED.put(p.getUuid(), new Refused(pd.mob, dev.rapbattle.Clock.now() + 60_000L));
 						closeChoice(p);
 						restorePendingTarget(pd, p);
 					}
@@ -1080,6 +1108,12 @@ public final class BattleManager {
 						if (b != null) b.onBar(p, loud, deltaMs, silentBar);
 						PvpBattle pvp = PvpBattle.byPlayer(p.getUuid());
 						if (pvp != null) pvp.onBar(p, loud, deltaMs, silentBar);
+					}
+					case "surrender" -> {
+						Battle b = byPlayer(p.getUuid());
+						if (b != null) b.surrender(p);
+						PvpBattle pvp = PvpBattle.byPlayer(p.getUuid());
+						if (pvp != null) pvp.surrender(p.getUuid());
 					}
 					case "leave" -> {
 						Battle b = byPlayer(p.getUuid());

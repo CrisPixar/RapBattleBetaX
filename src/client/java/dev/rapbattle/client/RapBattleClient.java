@@ -124,6 +124,7 @@ public class RapBattleClient implements ClientModInitializer {
 			pollTopicKeys(client);
 			fixKeyConflicts(client);
 			pollSkipKey(client);
+			pollSurrender(client);
 			// Keeps the beat and the mic going even when the HUD is hidden (F1).
 			ClientBattle.pump();
 		});
@@ -149,6 +150,31 @@ public class RapBattleClient implements ClientModInitializer {
 			|| net.minecraft.client.util.InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_SPACE);
 		if (down && !skipDown) ClientBattle.pressSkip();
 		skipDown = down;
+	}
+
+	private static long surrenderSince;
+	private static boolean surrenderSent;
+	static final long SURRENDER_HOLD_MS = 1500;
+
+	/** 6.38: hold [N] for 1.5 s during the prep or the verses to give up the battle. */
+	private static void pollSurrender(net.minecraft.client.MinecraftClient client) {
+		var v = ClientBattle.view;
+		boolean can = v != null && !v.spectator && client.currentScreen == null
+			&& ("PREP".equals(v.phase) || "TIMELINE".equals(v.phase));
+		boolean down = can && isDown(client, KeyBindingHelper.getBoundKeyOf(decline));
+		if (!down) {
+			surrenderSince = 0;
+			surrenderSent = false;
+			ClientBattle.surrenderProgress = 0;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (surrenderSince == 0) surrenderSince = now;
+		ClientBattle.surrenderProgress = Math.min(1f, (now - surrenderSince) / (float) SURRENDER_HOLD_MS);
+		if (ClientBattle.surrenderProgress >= 1f && !surrenderSent) {
+			surrenderSent = true;
+			ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"surrender\"}"));
+		}
 	}
 
 	private static boolean isDown(net.minecraft.client.MinecraftClient client, InputUtil.Key key) {

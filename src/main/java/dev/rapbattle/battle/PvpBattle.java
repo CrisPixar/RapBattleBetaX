@@ -420,6 +420,18 @@ public final class PvpBattle {
 		end((Text) null);
 	}
 
+	/** 6.38: held [N] in a battle - an honest loss to the other player, no "bailed" and no "chickened out". */
+	public void surrender(UUID u) {
+		if (finished) return;
+		if (isResolving()) {
+			leave(u);
+			return;
+		}
+		broadcastChat(Text.translatable("rapbattle.pvp.surrendered", names.getOrDefault(u, "?"), names.get(other(u))).formatted(Formatting.GRAY));
+		recordStats(other(u));
+		end((Text) null);
+	}
+
 	public void abortNoPenalty(Text reason) {
 		if (finished) return;
 		for (UUID u : List.of(a, b)) {

@@ -456,12 +456,12 @@
   "rapbattle.rank.armor_lower.diamond": "алмазный",
   "rapbattle.rank.armor_lower.netherite": "незеритовый",
   "rapbattle.pvp.challenge_sent": "Вызов отправлен: %s решает, выйти ли на баттл.",
-  "rapbattle.pvp.declined": "%s отказался от баттла. Зассал?",
+  "rapbattle.pvp.declined": "%s отказался от баттла.",
   "rapbattle.pvp.different_world": "Соперник в другом мире",
   "rapbattle.pvp.started": "Рэп-баттл: %s против %s! Первым читает %s.",
   "rapbattle.pvp.rank_armor": "ИГРОК",
   "rapbattle.pvp.rank_street": "один на один",
-  "rapbattle.pvp.player_left": "%s слился с баттла. Победа за %s.",
+  "rapbattle.pvp.player_left": "%s вышел из баттла. Победа за %s.",
   "rapbattle.pvp.judge_species": "игрок против игрока",
   "rapbattle.pvp.judge_expectation": "Это баттл ДВУХ ИГРОКОВ, моба нет: mobVerse поставь 0. Сравни игроков между собой, comment — кто кого разнёс и чем.",
   "rapbattle.pvp.win_ko": "%s победил %s нокаутом",
@@ -575,5 +575,11 @@
   "rapbattle.progression.style_summary": "Допуск: %s · %s · %s",
   "rapbattle.progression.style_summary_off": "Допуск: все ранги ✔ (прогрессия выкл.)",
   "rapbattle.battle.join_late": "Баттл уже идёт — вписаться можно только в лобби",
-  "rapbattle.battle.wait_invited": "Ждём приглашённых ещё %s сек…"
+  "rapbattle.battle.wait_invited": "Ждём приглашённых ещё %s сек…",
+  "rapbattle.pvp.surrendered": "%s сдался. Победа за %s.",
+  "rapbattle.battle.surrendered": "%s сдался.",
+  "rapbattle.battle.auto_joined": "Ты вписан в баттл против %s. Не хочешь — жми [N].",
+  "rapbattle.hud.surrender_hold": "[%s] держать — сдаться",
+  "rapbattle.hud.surrendering": "Сдаёшься…",
+  "rapbattle.hud.lobby_out": "[%s] — выйти из баттла"
 }

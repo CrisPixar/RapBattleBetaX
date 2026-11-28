@@ -635,7 +635,15 @@ public final class ClientBattle {
 		}
 	}
 
+	/** 0..1 while [N] is held in a battle; at 1 the player surrenders. */
+	public static float surrenderProgress;
+
 	public static void pressDecline() {
+		// 6.38: [N] in the lobby = "I'm out" (a crew member was auto-joined against a hostile mob).
+		if (invite == null && choice == null && view != null && !view.spectator && "LOBBY".equals(view.phase)) {
+			ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"leave\"}"));
+			return;
+		}
 		if (invite != null) {
 			ClientPlayNetworking.send(new Payloads.ActionC2S("{\"type\":\"invite\",\"id\":" + invite.id + ",\"accept\":false}"));
 			invite = null;
