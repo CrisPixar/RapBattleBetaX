@@ -29,7 +29,7 @@ final class MicMonitor {
 	public String start() {
 		if (running) return null;
 		ClientConfig cfg = ClientConfig.get();
-		source = new MicSource(cfg.micDevice, cfg.micGainDb);
+		source = new MicSource(cfg.micDevice, cfg.micGainDb, cfg.micBackend);
 		String error = source.start();
 		if (error != null) {
 			source = null;
@@ -118,6 +118,12 @@ final class MicMonitor {
 	public boolean isRunning() { return running; }
 
 	public String source() { return sourceName; }
+
+	/** Technical detail for the screen: which backend, which device, or why OpenAL refused. */
+	public String diag() {
+		MicSource s = source;
+		return s == null ? "" : s.diag;
+	}
 
 	public void stop() {
 		running = false;

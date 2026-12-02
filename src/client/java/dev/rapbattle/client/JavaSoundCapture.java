@@ -24,6 +24,8 @@ final class JavaSoundCapture extends MicCapture {
 	private final float ratio;
 	private final byte[] raw;
 	private double phase;
+	/** Bytes actually delivered since open: a line that stays at zero is dead even if it claims to be alive. */
+	public volatile long delivered;
 
 	private JavaSoundCapture(TargetDataLine line, String device, AudioFormat format) {
 		this.line = line;
@@ -82,12 +84,24 @@ final class JavaSoundCapture extends MicCapture {
 
 	@Override
 	int read(byte[] buffer, int length) {
+		// Never block: some lines (Android JVMs, virtual devices) open happily and then deliver nothing, and a blocking
+		// read there would look exactly like a microphone that works but stays at zero.
+		int available = 0;
+		try {
+			available = line.available();
+		} catch (RuntimeException ignored) {
+			return -1;
+		}
+		if (available <= 0) return 0;
 		int framesOut = Math.max(1, (length - (length % 2)) / 2);
 		int bytesRaw = ((int) Math.ceil(framesOut * ratio) + 16) * channels * 2;
 		if (bytesRaw > raw.length) bytesRaw = raw.length;
+		if (bytesRaw > available) bytesRaw = available - (available % (channels * 2));
+		if (bytesRaw <= 0) return 0;
 		int n = line.read(raw, 0, bytesRaw);
 		int gotFrames = n / (channels * 2);
 		if (gotFrames <= 0) return 0;
+		delivered += n;
 		int produced = 0;
 		while (produced < framesOut) {
 			int srcFrame = (int) phase;

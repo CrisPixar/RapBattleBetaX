@@ -25,6 +25,8 @@ public class ClientConfig {
 	public String speakerDevice = "";
 	/** Microphone gain in dB, -10..+10: quiet mics get louder, hot mics stop clipping. */
 	public int micGainDb = 0;
+	/** Which backend records: 0 = pick automatically, 1 = Java Sound only, 2 = OpenAL only. */
+	public int micBackend = 0;
 	public boolean spectatorHud = true;
 	/** Mobs and players bounce to the beat. */
 	public boolean animations = true;

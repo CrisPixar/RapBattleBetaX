@@ -130,6 +130,12 @@ public class MicTestScreen extends Screen {
 			error.isEmpty() ? 0xFF9AA0B8 : Ui.LOSS);
 		y += 14;
 
+		String diag = monitor.diag();
+		if (!diag.isEmpty() && error.isEmpty()) {
+			ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(Text.literal(diag).getString(), w), width / 2, y, 0xFF6C7290);
+			y += 12;
+		}
+
 		if (monitor.failed && error.isEmpty()) {
 			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.mic_failed", ""), width / 2, y, Ui.LOSS);
 			y += 12;

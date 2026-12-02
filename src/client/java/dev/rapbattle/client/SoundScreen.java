@@ -31,21 +31,28 @@ public class SoundScreen extends Screen {
 		int w = 300, x = width / 2 - w / 2;
 
 		addDrawableChild(percent(x, 34, w, "rapbattle.sound.music", () -> c.beatVolume, v -> c.beatVolume = v.floatValue()));
-		addDrawableChild(percent(x, 58, w, "rapbattle.sound.crowd", () -> c.crowdVolume, v -> c.crowdVolume = v.floatValue()));
+		addDrawableChild(percent(x, 56, w, "rapbattle.sound.crowd", () -> c.crowdVolume, v -> c.crowdVolume = v.floatValue()));
 		addDrawableChild(CyclingButtonWidget.onOffBuilder(c.muteGameMusicInBattle)
-			.build(x, 82, w, 20, Text.translatable("rapbattle.sound.mute_game_music"), (b, v) -> c.muteGameMusicInBattle = v));
+			.build(x, 78, w, 20, Text.translatable("rapbattle.sound.mute_game_music"), (b, v) -> c.muteGameMusicInBattle = v));
+
+		// Which backend records. "Auto" is right for almost everyone; the other two exist because on some systems one
+		// of them is simply broken, and being able to say which is more useful than guessing.
+		addDrawableChild(CyclingButtonWidget.<Integer>builder(i -> Text.translatable("rapbattle.sound.backend." + i),
+				Math.max(0, Math.min(2, c.micBackend)))
+			.values(List.of(0, 1, 2))
+			.build(x, 100, w, 20, Text.translatable("rapbattle.sound.backend"), (b, v) -> c.micBackend = v));
 
 		addDrawableChild(CyclingButtonWidget.<String>builder(name -> Text.literal(deviceLabel(name)),
 				present(c.micDevice))
 			.values(deviceChoices(c.micDevice, AudioDevices.inputs()))
-			.build(x, 106, w, 20, Text.translatable("rapbattle.sound.mic"), (b, v) -> c.micDevice = v));
+			.build(x, 122, w, 20, Text.translatable("rapbattle.sound.mic"), (b, v) -> c.micDevice = v));
 
 		addDrawableChild(CyclingButtonWidget.<String>builder(name -> Text.literal(deviceLabel(name)),
 				present(c.speakerDevice))
 			.values(deviceChoices(c.speakerDevice, AudioDevices.outputs()))
-			.build(x, 130, w, 20, Text.translatable("rapbattle.sound.speakers"), (b, v) -> c.speakerDevice = v));
+			.build(x, 144, w, 20, Text.translatable("rapbattle.sound.speakers"), (b, v) -> c.speakerDevice = v));
 
-		addDrawableChild(new SliderWidget(x, 154, w, 20, Text.empty(), (c.micGainDb + 10) / 20.0) {
+		addDrawableChild(new SliderWidget(x, 166, w, 20, Text.empty(), (c.micGainDb + 10) / 20.0) {
 			{
 				updateMessage();
 			}
@@ -66,13 +73,14 @@ public class SoundScreen extends Screen {
 			}
 		});
 
+		// Check and Done share the last row so the screen never runs off a short (phone) GUI height.
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.sound.check_mic"), b -> {
 			ClientConfig.save();
 			client.setScreen(new MicTestScreen(this));
-		}).dimensions(x, 182, w, 20).build());
+		}).dimensions(x, 190, 196, 20).build());
 
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.sound.done"), b -> close())
-			.dimensions(width / 2 - 100, height - 28, 200, 20).build());
+			.dimensions(x + 200, 190, 100, 20).build());
 	}
 
 	@Override
