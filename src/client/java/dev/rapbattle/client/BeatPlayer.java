@@ -74,10 +74,10 @@ public final class BeatPlayer {
 		// 6.32: started late (joined mid-loop, a lag spike) - play anyway; keepInSync seeks it to the clock.
 		// Only the last second of a loop is left silent: a seek that late is not worth it.
 		if (inLoop > loopMs - 1000) return;
-		float vol = v.spectator ? ClientConfig.get().spectatorBeatVolume : ClientConfig.get().beatVolume;
-		if (vol <= 0) return;
 		long t0 = System.nanoTime();
-		playing = PositionedSoundInstance.ui(SoundEvent.of(Identifier.of("rapbattle", "beat." + t.id())), 1.0f, Math.min(1f, vol));
+		// Volume 1 here on purpose: the beat volume comes from the settings on every tick in VolumeMixin, so moving the
+		// slider in the middle of a round takes effect at once instead of at the next loop.
+		playing = PositionedSoundInstance.ui(SoundEvent.of(Identifier.of("rapbattle", "beat." + t.id())), 1.0f, 1.0f);
 		MinecraftClient.getInstance().getSoundManager().play(playing);
 		if (idx == 0) {
 			lastBeat0PlayCallMs = (System.nanoTime() - t0) / 1_000_000L;
@@ -102,11 +102,10 @@ public final class BeatPlayer {
 		lastSyncMs = now;
 		var sm = MinecraftClient.getInstance().getSoundManager();
 		if (playing == null || !sm.isPlaying(playing)) {
-			float vol = v.spectator ? ClientConfig.get().spectatorBeatVolume : ClientConfig.get().beatVolume;
-			if (vol <= 0 || now - lastReplayMs < 2000) return;
+			if (now - lastReplayMs < 2000) return;
 			lastReplayMs = now;
 			stop();
-			playing = PositionedSoundInstance.ui(SoundEvent.of(Identifier.of("rapbattle", "beat." + t.id())), 1.0f, Math.min(1f, vol));
+			playing = PositionedSoundInstance.ui(SoundEvent.of(Identifier.of("rapbattle", "beat." + t.id())), 1.0f, 1.0f);
 			sm.play(playing);
 			return;
 		}

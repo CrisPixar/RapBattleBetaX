@@ -3,6 +3,7 @@ package dev.rapbattle.battle;
 import dev.rapbattle.Lang;
 import dev.rapbattle.RapBattle;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.item.ItemGroup;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -25,6 +26,10 @@ public final class CreativeTab {
 	public static final RegistryKey<ItemGroup> KEY =
 		RegistryKey.of(RegistryKeys.ITEM_GROUP, Identifier.of(RapBattle.MOD_ID, "main"));
 
+	/** The vanilla "Tools & Utilities" tab, found by id so no private field has to be reached for. */
+	private static final RegistryKey<ItemGroup> TOOLS =
+		RegistryKey.of(RegistryKeys.ITEM_GROUP, Identifier.ofVanilla("tools_and_utilities"));
+
 	public static void register() {
 		ItemGroup group = FabricItemGroup.builder()
 			.displayName(Text.translatable(NAME))
@@ -35,5 +40,11 @@ public final class CreativeTab {
 			})
 			.build();
 		Registry.register(Registries.ITEM_GROUP, KEY, group);
+		// Also into the vanilla tools tab: that is where players look for a microphone, and a tab of our own may sit on
+		// the second page of the creative inventory.
+		ItemGroupEvents.modifyEntriesEvent(TOOLS).register(entries -> {
+			for (Trophies.TrophyPerk perk : Trophies.TrophyPerk.values()) entries.add(Trophies.stack(perk));
+			entries.add(GuideBook.create(Lang.RU));
+		});
 	}
 }

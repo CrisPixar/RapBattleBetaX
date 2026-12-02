@@ -18,6 +18,10 @@ public class GameMusicMixin {
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void rapbattle$silenceMusic(CallbackInfo ci) {
 		if (!ClientConfig.get().muteGameMusicInBattle) return;
-		if (ClientBattle.view != null) ci.cancel();
+		if (ClientBattle.view == null) return;
+		// A track that started before the battle (or before the option was turned on) would otherwise play on: stopping
+		// it here costs nothing when there is no music and makes the switch take effect at once, both ways.
+		((MusicTracker) (Object) this).stop();
+		ci.cancel();
 	}
 }
