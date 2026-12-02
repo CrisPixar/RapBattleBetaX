@@ -26,6 +26,8 @@ final class AudioDevices {
 
 	/** Rates the monitor tries to open the speakers with, best first. */
 	static final int[] OUTPUT_RATES = {48000, 44100, 16000};
+	/** Rates a microphone may run at; anything here is converted down to 16 kHz for whisper. */
+	static final int[] INPUT_RATES = {16000, 48000, 44100, 32000, 22050, 11025, 8000};
 
 	static List<String> inputs() {
 		return mixers(true);
@@ -53,7 +55,16 @@ final class AudioDevices {
 
 	private static boolean supports(Mixer mixer, boolean input) {
 		try {
-			if (input) return mixer.isLineSupported(new DataLine.Info(TargetDataLine.class, MIC_FORMAT));
+			if (input) {
+				// A device that will not do 16 kHz is still a usable microphone: the rate is negotiated when opening.
+				for (int rate : INPUT_RATES) {
+					if (mixer.isLineSupported(new DataLine.Info(TargetDataLine.class, new AudioFormat(rate, 16, 1, true, false)))
+						|| mixer.isLineSupported(new DataLine.Info(TargetDataLine.class, new AudioFormat(rate, 16, 2, true, false)))) {
+						return true;
+					}
+				}
+				return false;
+			}
 			for (int rate : OUTPUT_RATES) {
 				if (mixer.isLineSupported(new DataLine.Info(SourceDataLine.class, outputFormat(rate)))) return true;
 			}
@@ -63,14 +74,13 @@ final class AudioDevices {
 		return false;
 	}
 
-	/** The mixer with this name, or null for "system default" / a device that has gone away. */
-	static Mixer mixer(String name, boolean input) {
+	/** The mixer with this name, or null for "system default" / a device that has gone away. Callers check what it can do. */
+	static Mixer mixer(String name) {
 		if (name == null || name.isBlank()) return null;
 		for (Mixer.Info info : AudioSystem.getMixerInfo()) {
 			if (!info.getName().equals(name.trim())) continue;
 			try {
-				Mixer mixer = AudioSystem.getMixer(info);
-				return supports(mixer, input) ? mixer : null;
+				return AudioSystem.getMixer(info);
 			} catch (RuntimeException e) {
 				return null;
 			}

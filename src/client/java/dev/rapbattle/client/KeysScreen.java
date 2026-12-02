@@ -167,14 +167,17 @@ public class KeysScreen extends Screen {
 	}
 
 	private static Probe ok(String url, String key) {
+		// The round trip is what the player feels as "ping", so it is measured around the request that checks the key.
+		long started = System.nanoTime();
 		try {
 			HttpResponse<Void> resp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build().send(
 				HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer " + key).GET().build(),
 				HttpResponse.BodyHandlers.discarding());
 			int code = resp.statusCode();
-			if (code / 100 == 2) return new Probe(Text.translatable("rapbattle.keys.ok"), true);
-			if (code == 401 || code == 403) return new Probe(Text.translatable("rapbattle.keys.rejected"), false);
-			return new Probe(Text.translatable("rapbattle.keys.http_error", code), false);
+			long ms = Math.max(1, (System.nanoTime() - started) / 1_000_000L);
+			if (code / 100 == 2) return new Probe(Text.translatable("rapbattle.keys.ok_ms", ms), true);
+			if (code == 401 || code == 403) return new Probe(Text.translatable("rapbattle.keys.rejected_ms", ms), false);
+			return new Probe(Text.translatable("rapbattle.keys.http_error_ms", code, ms), false);
 		} catch (Exception e) {
 			return new Probe(Text.translatable("rapbattle.keys.no_connection"), false);
 		}

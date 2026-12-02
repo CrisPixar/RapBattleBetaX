@@ -5,15 +5,14 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.Mixer;
 import javax.sound.sampled.SourceDataLine;
-import javax.sound.sampled.TargetDataLine;
 
 /**
- * The microphone check: records from the chosen microphone, plays it straight back to the chosen speakers and keeps
- * the current level for the meter. Everything runs outside Minecraft's sound engine, so the game can stay silent
- * (the check mutes it) while only your voice comes out of the speakers.
+ * The microphone check: records from the chosen microphone through {@link MicSource}, plays it straight back to the
+ * chosen speakers and keeps the current level for the meter. Everything runs outside Minecraft's sound engine, so the
+ * game can stay silent (the check mutes it) while only your voice comes out of the speakers.
  */
 final class MicMonitor {
-	private TargetDataLine in;
+	private MicSource source;
 	private SourceDataLine out;
 	private Thread thread;
 	private volatile boolean running;
@@ -21,34 +20,40 @@ final class MicMonitor {
 	public volatile float level;
 	/** True when the speakers opened: without them the meter still works, there is just nothing to hear. */
 	public volatile boolean audible;
+	/** Set when no backend could record at all. */
+	public volatile boolean failed;
+	/** Backend, device and rate actually capturing. */
+	public volatile String sourceName = "";
 
-	/** @return null on success, or a lang key suffix ("not_found", "open_failed") with the reason. */
+	/** @return null on success, or "langKey|detail" describing what went wrong. */
 	public String start() {
 		if (running) return null;
 		ClientConfig cfg = ClientConfig.get();
-		AudioFormat format = AudioDevices.MIC_FORMAT;
-		DataLine.Info inInfo = new DataLine.Info(TargetDataLine.class, format);
-		try {
-			Mixer mic = AudioDevices.mixer(cfg.micDevice, true);
-			in = (TargetDataLine) (mic != null && mic.isLineSupported(inInfo) ? mic.getLine(inInfo) : AudioSystem.getLine(inInfo));
-			in.open(format, 16000);
-			in.start();
-		} catch (Exception e) {
-			closeQuietly();
-			return "rapbattle.mictest.mic_failed|" + e.getMessage();
+		source = new MicSource(cfg.micDevice, cfg.micGainDb);
+		String error = source.start();
+		if (error != null) {
+			source = null;
+			failed = true;
+			return error + "|";
 		}
-
-		openSpeakers(cfg.speakerDevice);
-
 		running = true;
-		final float gain = AudioDevices.gain(cfg.micGainDb);
+		openSpeakers(cfg.speakerDevice);
 		thread = new Thread(() -> {
 			byte[] buf = new byte[2400]; // 75 ms: the meter reacts fast, the monitor stays smooth
 			while (running) {
-				int n = in.read(buf, 0, buf.length);
-				if (n <= 0) continue;
-				AudioDevices.applyGain(buf, n, gain);
-				level = AudioDevices.peak(buf, n);
+				MicSource s = source;
+				if (s == null) break;
+				int n = s.read(buf, buf.length);
+				if (n < 0) {
+					failed = true;
+					break;
+				}
+				if (n == 0) {
+					try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+					continue;
+				}
+				level = s.level;
+				sourceName = s.source();
 				SourceDataLine line = out;
 				if (line != null) {
 					byte[] converted = resample(buf, n, line.getFormat().getSampleRate());
@@ -68,14 +73,17 @@ final class MicMonitor {
 
 	/** Best effort: without working speakers the check still shows the level. */
 	private void openSpeakers(String device) {
+		Mixer speakers = AudioDevices.mixer(device);
 		for (int rate : AudioDevices.OUTPUT_RATES) {
 			AudioFormat format = AudioDevices.outputFormat(rate);
 			DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
 			try {
-				Mixer speakers = AudioDevices.mixer(device, false);
-				SourceDataLine line = (SourceDataLine) (speakers != null && speakers.isLineSupported(info)
-					? speakers.getLine(info) : AudioSystem.getLine(info));
-				line.open(format, rate / 10); // 100 ms buffer: low latency without crackling
+				if (speakers != null && !speakers.isLineSupported(info)) continue;
+				SourceDataLine line = speakers == null
+					? (AudioSystem.isLineSupported(info) ? (SourceDataLine) AudioSystem.getLine(info) : null)
+					: (SourceDataLine) speakers.getLine(info);
+				if (line == null) continue;
+				line.open(format, rate / 10 * 2); // 100 ms: low latency without crackling
 				line.start();
 				out = line;
 				audible = true;
@@ -90,12 +98,12 @@ final class MicMonitor {
 
 	/** Nearest-neighbour rate conversion: good enough to hear yourself, cheap enough to run every frame. */
 	private static byte[] resample(byte[] src, int n, float outRate) {
-		if (outRate == 16000f) {
-			byte[] copy = new byte[n - (n % 2)];
+		int samples = n / 2;
+		if (outRate == 16000f || samples == 0) {
+			byte[] copy = new byte[samples * 2];
 			System.arraycopy(src, 0, copy, 0, copy.length);
 			return copy;
 		}
-		int samples = n / 2;
 		float ratio = outRate / 16000f;
 		int outSamples = Math.max(1, Math.round(samples * ratio));
 		byte[] dst = new byte[outSamples * 2];
@@ -109,27 +117,23 @@ final class MicMonitor {
 
 	public boolean isRunning() { return running; }
 
+	public String source() { return sourceName; }
+
 	public void stop() {
 		running = false;
-		closeQuietly();
+		MicSource s = source;
+		source = null;
+		if (s != null) s.stop();
+		if (out != null) {
+			try { out.stop(); } catch (RuntimeException ignored) {}
+			try { out.close(); } catch (RuntimeException ignored) {}
+			out = null;
+		}
 		if (thread != null) {
 			try { thread.join(400); } catch (InterruptedException ignored) {}
 			thread = null;
 		}
 		level = 0;
 		audible = false;
-	}
-
-	private void closeQuietly() {
-		if (in != null) {
-			try { in.stop(); } catch (RuntimeException ignored) {}
-			try { in.close(); } catch (RuntimeException ignored) {}
-			in = null;
-		}
-		if (out != null) {
-			try { out.stop(); } catch (RuntimeException ignored) {}
-			try { out.close(); } catch (RuntimeException ignored) {}
-			out = null;
-		}
 	}
 }

@@ -9,8 +9,8 @@ import net.minecraft.text.Text;
 
 /**
  * "Проверить микрофон": the game goes silent, the chosen microphone is played back through the chosen speakers, and a
- * bar shows how loud you are — green when you are nearly silent, yellow in the sweet spot, red when you clip. Level
- * and peak hold are drawn per frame, so you can set the gain slider and see the result at once.
+ * bar shows how loud you are — green when you are nearly silent, yellow in the sweet spot, red when you clip. The line
+ * under the bar says which backend and device is actually capturing, so a dead line is visible instead of a silent zero.
  */
 public class MicTestScreen extends Screen {
 	private final Screen parent;
@@ -29,10 +29,12 @@ public class MicTestScreen extends Screen {
 	@Override
 	protected void init() {
 		muteGame();
-		String err = monitor.start();
-		if (err != null) {
-			String[] parts = err.split("\\|", 2);
-			error = Text.translatable(parts[0], parts.length > 1 ? parts[1] : "").getString();
+		if (!monitor.isRunning()) {
+			String err = monitor.start();
+			if (err != null) {
+				String[] parts = err.split("\\|", 2);
+				error = Text.translatable(parts[0], parts.length > 1 ? parts[1] : "").getString();
+			}
 		}
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.mictest.back"), b -> close())
 			.dimensions(width / 2 - 100, height - 28, 200, 20).build());
@@ -75,8 +77,16 @@ public class MicTestScreen extends Screen {
 	@Override
 	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 		super.render(ctx, mouseX, mouseY, delta);
-		ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, 12, Ui.WHITE);
 		int x = width / 2 - 150, w = 300;
+		ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, 12, Ui.WHITE);
+
+		// Every line of text gets its own cursor: overlapping grey lines were the old bug here.
+		int y = 26;
+		for (var line : textRenderer.wrapLines(Text.translatable("rapbattle.mictest.hint"), w)) {
+			ctx.drawCenteredTextWithShadow(textRenderer, line, width / 2, y, 0xFF9AA0B8);
+			y += 10;
+		}
+		y += 6;
 
 		// Fast attack, slow release: the bar jumps on a clap and fades like a real level meter.
 		float now = monitor.level;
@@ -88,20 +98,8 @@ public class MicTestScreen extends Screen {
 			peak = Math.max(shown, peak - 0.01f);
 		}
 
-		if (!error.isEmpty()) {
-			int y = 60;
-			for (var line : textRenderer.wrapLines(Text.literal(error), w)) {
-				ctx.drawCenteredTextWithShadow(textRenderer, line, width / 2, y, Ui.LOSS);
-				y += 10;
-			}
-		}
-
-		for (var line : textRenderer.wrapLines(Text.translatable("rapbattle.mictest.hint"), w)) {
-			ctx.drawTextWithShadow(textRenderer, line, x, 34, 0xFF9AA0B8);
-		}
-
 		// Meter: green -> yellow -> red, one segment per 2 % so it reads at a glance.
-		int my = 96, mh = 26, segments = 50, sw = w / segments;
+		int my = y, mh = 26, segments = 50, sw = w / segments;
 		ctx.fill(x - 2, my - 2, x + w + 2, my + mh + 2, 0xFF101018);
 		for (int i = 0; i < segments; i++) {
 			float at = (i + 0.5f) / segments;
@@ -112,22 +110,31 @@ public class MicTestScreen extends Screen {
 		// Peak hold: a white tick that shows how close you came to clipping.
 		int peakX = x + Math.round(peak * w);
 		ctx.fill(peakX, my - 6, peakX + 2, my + mh + 6, 0xFFFFFFFF);
+		y = my + mh + 8;
 
-		ctx.drawTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.quiet"), x, my + mh + 6, 0xFF4CD97B);
+		ctx.drawTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.quiet"), x, y, 0xFF4CD97B);
 		String loud = Text.translatable("rapbattle.mictest.loud").getString();
-		ctx.drawTextWithShadow(textRenderer, Text.literal(loud), x + w - textRenderer.getWidth(loud), my + mh + 6, 0xFFE8333F);
+		ctx.drawTextWithShadow(textRenderer, Text.literal(loud), x + w - textRenderer.getWidth(loud), y, 0xFFE8333F);
+		y += 12;
 
 		String level = Text.translatable("rapbattle.mictest.level", Math.round(shown * 100)).getString();
-		ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(level), width / 2, my + mh + 20, Ui.TEXT);
+		ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(level), width / 2, y, Ui.TEXT);
+		y += 12;
 
-		String device = ClientConfig.get().micDevice;
-		Text mic = device.isEmpty()
-			? Text.translatable("rapbattle.mictest.mic_default", Math.round(ClientConfig.get().micGainDb))
-			: Text.translatable("rapbattle.mictest.mic_named", device, Math.round(ClientConfig.get().micGainDb));
-		ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(mic.getString(), w), width / 2, my + mh + 34, 0xFF9AA0B8);
+		String source = monitor.source();
+		int gain = ClientConfig.get().micGainDb;
+		Text line = error.isEmpty()
+			? (source.isEmpty() ? Text.translatable("rapbattle.mictest.starting") : Text.translatable("rapbattle.mictest.source", source, gain))
+			: Text.literal(error);
+		ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(line.getString(), w), width / 2, y,
+			error.isEmpty() ? 0xFF9AA0B8 : Ui.LOSS);
+		y += 14;
 
-		if (!monitor.audible && error.isEmpty() && monitor.isRunning()) {
-			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.silent_out"), width / 2, my + mh + 48, Ui.YELLOW);
+		if (monitor.failed && error.isEmpty()) {
+			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.mic_failed", ""), width / 2, y, Ui.LOSS);
+			y += 12;
+		} else if (!monitor.audible && !source.isEmpty()) {
+			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.silent_out"), width / 2, y, Ui.YELLOW);
 		}
 	}
 
