@@ -19,7 +19,9 @@
     "VillagerModelMixin",
     "WitchModelMixin",
     "IllagerModelMixin",
-    "IronGolemModelMixin"
+    "IronGolemModelMixin",
+    "CrowdVolumeMixin",
+    "GameMusicMixin"
   ],
   "injectors": {
     "defaultRequire": 1

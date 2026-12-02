@@ -10,7 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** Records the default microphone as 16 kHz mono 16-bit PCM and returns a WAV file. */
+/** Records the chosen microphone (sound settings) as 16 kHz mono 16-bit PCM and returns a WAV file. */
 public final class MicRecorder {
 	private static final AudioFormat FORMAT = new AudioFormat(16000f, 16, 1, true, false);
 
@@ -27,7 +27,8 @@ public final class MicRecorder {
 		try {
 			DataLine.Info info = new DataLine.Info(TargetDataLine.class, FORMAT);
 			if (!AudioSystem.isLineSupported(info)) return I18n.translate("rapbattle.mic.not_found");
-			line = (TargetDataLine) AudioSystem.getLine(info);
+			javax.sound.sampled.Mixer mixer = AudioDevices.mixer(ClientConfig.get().micDevice, true);
+			line = (TargetDataLine) (mixer != null && mixer.isLineSupported(info) ? mixer.getLine(info) : AudioSystem.getLine(info));
 			line.open(FORMAT, 16000);
 			line.start();
 		} catch (Exception e) {
@@ -35,15 +36,16 @@ public final class MicRecorder {
 			return I18n.translate("rapbattle.mic.open_failed", e.getMessage());
 		}
 		running = true;
+		final float gain = AudioDevices.gain(ClientConfig.get().micGainDb);
 		thread = new Thread(() -> {
 			byte[] buf = new byte[3200]; // 100 ms
 			while (running) {
 				int n = line.read(buf, 0, buf.length);
 				if (n <= 0) continue;
+				// The gain from the sound settings is baked into the recording, so whisper hears what you hear.
+				AudioDevices.applyGain(buf, n, gain);
 				synchronized (pcm) { pcm.write(buf, 0, n); }
-				int peak = 0;
-				for (int i = 0; i + 1 < n; i += 2) peak = Math.max(peak, Math.abs((short) ((buf[i] & 0xff) | (buf[i + 1] << 8))));
-				level = peak / 32768f;
+				level = AudioDevices.peak(buf, n);
 			}
 		}, "rapbattle-mic");
 		thread.setDaemon(true);

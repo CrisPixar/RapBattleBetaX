@@ -54,10 +54,16 @@ public class RapSettingsScreen extends Screen {
 		guideBtn.active = client.getNetworkHandler() != null;
 		addDrawableChild(guideBtn);
 		y += 24;
+		// Three narrow buttons in this row: sound, keys and latency calibration all fit without a new line.
+		int bw = (w * 2 + gap - 8) / 3, bx = x1;
+		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.settings.sound"), b -> client.setScreen(new SoundScreen(this)))
+			.dimensions(bx, y, bw, 20).build());
+		bx += bw + 4;
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.settings.api_keys"), b -> client.setScreen(new KeysScreen(this)))
-			.dimensions(x1, y, w, 20).build());
+			.dimensions(bx, y, bw, 20).build());
+		bx += bw + 4;
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.settings.latency", c.latencyMs), b -> client.setScreen(new CalibrationScreen(this)))
-			.dimensions(x2, y, w, 20).build());
+			.dimensions(bx, y, bw, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.settings.done"), b -> close()).dimensions(width / 2 - 100, height - 28, 200, 20).build());
 	}
 
