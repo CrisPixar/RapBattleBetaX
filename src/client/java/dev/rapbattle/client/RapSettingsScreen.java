@@ -18,11 +18,18 @@ import java.util.List;
  * on the main page is gone.
  */
 public class RapSettingsScreen extends Screen {
-	private static final String[] TABS = {"sound", "battle", "look", "service"};
+	private static final String[] TABS = {"sound", "battle", "look", "service", "audit"};
 	private static final int RAIL_W = 96, ROW = 22, GAP = 4;
 	private static final int[] TAB_ICONS = {
-		SettingsWidgets.Icons.SOUND, SettingsWidgets.Icons.BATTLE, SettingsWidgets.Icons.LOOK, SettingsWidgets.Icons.SERVICE
+		SettingsWidgets.Icons.SOUND, SettingsWidgets.Icons.BATTLE, SettingsWidgets.Icons.LOOK,
+		SettingsWidgets.Icons.SERVICE, SettingsWidgets.Icons.AUDIT
 	};
+	private static final int AUDIT = 4;
+
+	/** The journal page: where the list is drawn, how far it is scrolled and what the last button said. */
+	private int logX, logY, logW, logH, logScroll;
+	private Text logStatus;
+	private static boolean auditOpenedThisSession;
 
 	private final Screen parent;
 	private int page;
@@ -40,6 +47,8 @@ public class RapSettingsScreen extends Screen {
 	@Override
 	protected void init() {
 		clearChildren();
+		SettingsWidgets.Choice.closeOpened();
+		logScroll = 0;
 		ClientConfig c = ClientConfig.get();
 		int railX = 8, top = 34;
 		for (int i = 0; i < TABS.length; i++) {
@@ -62,7 +71,8 @@ public class RapSettingsScreen extends Screen {
 			case 0 -> soundRows(c);
 			case 1 -> battleRows(c);
 			case 2 -> lookRows(c);
-			default -> serviceRows(c);
+			case 3 -> serviceRows(c);
+			default -> auditRows(c);
 		};
 		for (int i = 0; i < rows.size(); i++) {
 			ClickableWidget row = rows.get(i);
@@ -70,6 +80,24 @@ public class RapSettingsScreen extends Screen {
 			row.setY(gridTop + (i / cols) * ROW);
 			row.setWidth(colW);
 			addDrawableChild(row);
+		}
+
+		if (page == AUDIT) {
+			int used = (rows.size() + cols - 1) / cols;
+			logX = x;
+			logY = gridTop + used * ROW + 4;
+			logW = contentW;
+			logH = Math.max(0, height - 54 - logY);
+			dev.rapbattle.Audit.probeOutgoingIp();
+			if (!auditOpenedThisSession) {
+				auditOpenedThisSession = true;
+				dev.rapbattle.RapConfig cfg = dev.rapbattle.RapConfig.get();
+				dev.rapbattle.Audit.log(dev.rapbattle.Audit.SET, "настройки открыты · модель " + cfg.model()
+					+ " · распознавание " + cfg.sttModelOrDefault() + " · микрофон "
+					+ (c.micDevice == null || c.micDevice.isBlank() ? "системный" : c.micDevice));
+			}
+		} else {
+			logH = 0;
 		}
 
 		addDrawableChild(new SettingsWidgets.Action(width - 10 - 96, height - 26, 96,
@@ -165,6 +193,28 @@ public class RapSettingsScreen extends Screen {
 		return rows;
 	}
 
+	/** The journal: what was asked, what came back, how long it took, from where. */
+	private List<ClickableWidget> auditRows(ClientConfig c) {
+		List<ClickableWidget> rows = new ArrayList<>();
+		rows.add(new SettingsWidgets.Action(0, 0, 10, Text.translatable("rapbattle.audit.refresh"), Ui.CYAN,
+			this::clearAndInit));
+		rows.add(new SettingsWidgets.Action(0, 0, 10, Text.translatable("rapbattle.audit.save"), Ui.GREEN, () -> {
+			try {
+				java.nio.file.Path out = dev.rapbattle.Audit.saveCopy();
+				logStatus = Text.translatable("rapbattle.audit.saved", out.toString());
+				dev.rapbattle.Audit.log(dev.rapbattle.Audit.SET, "журнал сохранён в " + out);
+			} catch (Exception e) {
+				logStatus = Text.translatable("rapbattle.audit.save_failed", String.valueOf(e.getMessage()));
+			}
+		}));
+		rows.add(new SettingsWidgets.Action(0, 0, 10, Text.translatable("rapbattle.audit.clear"), Ui.BOSS, () -> {
+			dev.rapbattle.Audit.clear();
+			logStatus = null;
+			clearAndInit();
+		}));
+		return rows;
+	}
+
 	// ---------------------------------------------------------------- helpers
 
 	private static Text percent(String key, double value) {
@@ -208,12 +258,93 @@ public class RapSettingsScreen extends Screen {
 	@Override
 	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 		super.render(ctx, mouseX, mouseY, delta);
+		if (page == AUDIT) renderAudit(ctx);
 		String hint = Text.translatable("rapbattle.settings.saved_hint").getString();
 		ctx.drawTextWithShadow(textRenderer, Text.literal(hint), 10, height - 20, Ui.DIM);
+		// The unfolded list of a choice is drawn last, over the rows it belongs to.
+		SettingsWidgets.Choice<?> unfolded = SettingsWidgets.Choice.opened();
+		if (unfolded != null) unfolded.renderPopup(ctx, mouseX, mouseY, height);
+	}
+
+	/** The journal itself: newest first, one line each, with the file it is written to. */
+	private void renderAudit(DrawContext ctx) {
+		if (logH < 24) return;
+		List<dev.rapbattle.Audit.Entry> all = dev.rapbattle.Audit.entries();
+		String where = dev.rapbattle.Audit.file().toString();
+		ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(
+			Text.translatable("rapbattle.audit.count", all.size()).getString(), logW / 2), logX, logY, Ui.DIM);
+		ctx.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(where, logW / 2)),
+			logX + logW - textRenderer.getWidth(textRenderer.trimToWidth(where, logW / 2)), logY, 0xFF5A6078);
+		if (logStatus != null) {
+			ctx.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(logStatus.getString(), logW)),
+				logX, logY + 10, Ui.GREEN);
+		}
+		int top = logY + 22;
+		int lines = Math.max(0, (logH - 24) / 10);
+		if (all.isEmpty()) {
+			ctx.drawTextWithShadow(textRenderer, Text.translatable("rapbattle.audit.empty"), logX, top, Ui.DIM);
+			return;
+		}
+		logScroll = Math.max(0, Math.min(logScroll, Math.max(0, all.size() - lines)));
+		for (int i = 0; i < lines; i++) {
+			int index = all.size() - 1 - logScroll - i;
+			if (index < 0) break;
+			dev.rapbattle.Audit.Entry e = all.get(index);
+			int y = top + i * 10;
+			if ((i & 1) == 0) ctx.fill(logX - 2, y - 1, logX + logW, y + 9, 0x18FFFFFF);
+			ctx.drawTextWithShadow(textRenderer, Text.literal(dev.rapbattle.Audit.time(e.at())), logX, y, 0xFF736E88);
+			ctx.drawTextWithShadow(textRenderer, Text.literal(e.kind()), logX + 46, y, kindColour(e.kind()));
+			String text = textRenderer.trimToWidth(e.text(), logW - 80);
+			ctx.drawTextWithShadow(textRenderer, Text.literal(text), logX + 76, y, Ui.TEXT);
+		}
+	}
+
+	private static int kindColour(String kind) {
+		return switch (kind) {
+			case dev.rapbattle.Audit.STT -> 0xFF5BD1E6;
+			case dev.rapbattle.Audit.AI -> Ui.GOLD;
+			case dev.rapbattle.Audit.PING -> Ui.GREEN;
+			case dev.rapbattle.Audit.NET -> 0xFFB48CFF;
+			case dev.rapbattle.Audit.MIC -> Ui.DIM;
+			default -> Ui.WHITE;
+		};
+	}
+
+	@Override
+	public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubled) {
+		SettingsWidgets.Choice<?> unfolded = SettingsWidgets.Choice.opened();
+		if (unfolded != null) {
+			if (unfolded.clickPopup(click.x(), click.y())) return true;
+			// A click on the row itself folds the list by itself; anywhere else folds it and does its own job.
+			if (unfolded.isMouseOver(click.x(), click.y())) return super.mouseClicked(click, doubled);
+			SettingsWidgets.Choice.closeOpened();
+		}
+		return super.mouseClicked(click, doubled);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		SettingsWidgets.Choice<?> unfolded = SettingsWidgets.Choice.opened();
+		if (unfolded != null && unfolded.scrollPopup(vertical)) return true;
+		if (page == AUDIT && vertical != 0) {
+			logScroll = (int) Math.max(0, logScroll - Math.signum(vertical) * 3);
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+	}
+
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
+		if (SettingsWidgets.Choice.opened() != null && (input.key() == 256 || input.key() == 257)) {
+			SettingsWidgets.Choice.closeOpened();
+			return true;
+		}
+		return super.keyPressed(input);
 	}
 
 	@Override
 	public void close() {
+		SettingsWidgets.Choice.closeOpened();
 		ClientConfig.save();
 		client.setScreen(parent);
 	}

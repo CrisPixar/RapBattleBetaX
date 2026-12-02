@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.rapbattle.Lang;
+import dev.rapbattle.Audit;
 import dev.rapbattle.RapBattle;
 import dev.rapbattle.RapConfig;
 
@@ -85,6 +86,10 @@ final class OpenRouter {
 
 	private static JsonObject send(JsonObject body) {
 		RapConfig cfg = RapConfig.get();
+		long started = System.nanoTime();
+		int messages = body.has("messages") ? body.getAsJsonArray("messages").size() : 0;
+		Audit.log(Audit.AI, "запрос → openrouter · модель " + cfg.model() + " · сообщений " + messages
+			+ " · схема " + (body.has("response_format") ? "да" : "нет"));
 		try {
 			HttpRequest req = HttpRequest.newBuilder(URI.create("https://openrouter.ai/api/v1/chat/completions"))
 				.timeout(Duration.ofSeconds(60))
@@ -94,7 +99,9 @@ final class OpenRouter {
 				.POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
 				.build();
 			HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			long ms = Math.max(1, (System.nanoTime() - started) / 1_000_000L);
 			if (resp.statusCode() / 100 != 2) {
+				Audit.log(Audit.AI, "ошибка HTTP " + resp.statusCode() + " · " + ms + " мс · " + resp.body());
 				RapBattle.LOG.error("OpenRouter HTTP {} (model {}): {}", resp.statusCode(), cfg.model(), resp.body());
 				return null;
 			}
@@ -105,8 +112,11 @@ final class OpenRouter {
 				RapBattle.LOG.error("OpenRouter returned no content: {}", resp.body());
 				return null;
 			}
+			Audit.log(Audit.AI, "ответ ← " + ms + " мс · " + content.getAsString().length() + " симв. · "
+				+ shortText(content.getAsString()));
 			return parseLenient(content.getAsString());
 		} catch (Exception e) {
+			Audit.log(Audit.AI, "сбой запроса: " + e);
 			RapBattle.LOG.error("OpenRouter request failed", e);
 			return null;
 		}
@@ -118,6 +128,12 @@ final class OpenRouter {
 		int start = t.indexOf('{'), end = t.lastIndexOf('}');
 		if (start >= 0 && end > start) t = t.substring(start, end + 1);
 		return JsonParser.parseString(t).getAsJsonObject();
+	}
+
+	/** The first words of an answer, for the journal: enough to recognise it, not the whole verse. */
+	private static String shortText(String s) {
+		String t = s.replaceAll("\\s+", " ").trim();
+		return t.length() > 160 ? t.substring(0, 160) + "…" : t;
 	}
 
 	private static JsonObject msg(String role, String content) {

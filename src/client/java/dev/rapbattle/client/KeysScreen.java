@@ -163,7 +163,10 @@ public class KeysScreen extends Screen {
 			Probe gr = c.sttKey().isEmpty() ? new Probe(Text.translatable("rapbattle.keys.no_key"), false)
 				: ok(c.sttBaseUrl.replaceAll("/+$", "") + "/models", c.sttKey());
 			return new Probe(Text.translatable("rapbattle.keys.check_result", or.text(), gr.text()), or.ok() && gr.ok());
-		}).thenAccept(r -> client.execute(() -> say(r.text(), r.ok() ? 0xFF7CF0A0 : 0xFFFFB84A)));
+		}).thenAccept(r -> {
+			dev.rapbattle.Audit.log(dev.rapbattle.Audit.PING, "проверка ключей: " + r.text().getString());
+			client.execute(() -> say(r.text(), r.ok() ? 0xFF7CF0A0 : 0xFFFFB84A));
+		});
 	}
 
 	private static Probe ok(String url, String key) {

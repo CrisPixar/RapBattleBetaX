@@ -20,7 +20,7 @@
     "WitchModelMixin",
     "IllagerModelMixin",
     "IronGolemModelMixin",
-    "VolumeMixin",
+    "SoundScaleMixin",
     "GameMusicMixin"
   ],
   "injectors": {
