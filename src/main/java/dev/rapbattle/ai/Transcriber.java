@@ -99,7 +99,7 @@ public final class Transcriber {
 		try {
 			String boundary = "----rapbattle" + UUID.randomUUID().toString().replace("-", "");
 			ByteArrayOutputStream body = new ByteArrayOutputStream(wav.length + 2048);
-			field(body, boundary, "model", cfg.sttModel);
+			field(body, boundary, "model", cfg.sttModelOrDefault());
 			String sttLang = resolveLanguage(cfg.sttLanguage, lang);
 			if (sttLang != null && !sttLang.isBlank()) field(body, boundary, "language", sttLang);
 			field(body, boundary, "response_format", "verbose_json");
