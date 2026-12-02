@@ -27,6 +27,8 @@ public class ClientConfig {
 	public int micGainDb = 0;
 	/** Which backend records: 0 = pick automatically, 1 = Java Sound only, 2 = OpenAL only. */
 	public int micBackend = 0;
+	/** Remembered: Java Sound opened a line here but never delivered a byte (Android). Skipped on the next open. */
+	public boolean javaSoundDead = false;
 	public boolean spectatorHud = true;
 	/** Mobs and players bounce to the beat. */
 	public boolean animations = true;

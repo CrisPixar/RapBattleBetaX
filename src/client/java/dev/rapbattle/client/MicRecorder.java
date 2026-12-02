@@ -24,7 +24,7 @@ public final class MicRecorder {
 	public String start() {
 		if (running) return null;
 		ClientConfig cfg = ClientConfig.get();
-		source = new MicSource(cfg.micDevice, cfg.micGainDb, cfg.micBackend);
+		source = new MicSource(cfg.micDevice, cfg.micGainDb, cfg.micBackend, cfg.javaSoundDead);
 		String error = source.start();
 		if (error != null) {
 			source = null;

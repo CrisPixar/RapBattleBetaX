@@ -16,10 +16,10 @@ final class MicSource {
 	public static final int BACKEND_JAVA = 1;
 	public static final int BACKEND_OPENAL = 2;
 
-	/** How long a backend may deliver nothing at all before OpenAL is tried. */
-	private static final long STARVED_NS = 3_000_000_000L;
+	/** How long a backend may deliver nothing at all before OpenAL is tried. Short: a dead line is dead at once. */
+	private static final long STARVED_NS = 700_000_000L;
 	/** How long digital silence is tolerated before OpenAL is tried. A live room always has some noise. */
-	private static final long SILENT_NS = 2_500_000_000L;
+	private static final long SILENT_NS = 1_200_000_000L;
 
 	private final String preferred;
 	private final int backend;
@@ -34,37 +34,42 @@ final class MicSource {
 	public volatile float level;
 	/** Set when the first backend turned out to be a dead end and OpenAL took over. */
 	public volatile boolean switchedToOpenAl;
-	/** One short line of technical detail for the microphone check screen and the log. */
-	public volatile String diag = "";
+	/** Lang key of a one-line reason for the switch, shown under the source in the microphone check. */
+	public volatile String diagKey = "";
+	/** Detail for that reason (an error text), if any. */
+	public volatile String diagArg = "";
 
-	MicSource(String preferred, int gainDb, int backend) {
+	MicSource(String preferred, int gainDb, int backend, boolean javaSoundDead) {
 		this.preferred = preferred;
 		this.gain = AudioDevices.gain(gainDb);
 		this.backend = backend;
+		this.javaSoundDead = javaSoundDead;
 	}
+
+	/** Java Sound was already found dead on this machine: do not spend the first second on it again. */
+	private final boolean javaSoundDead;
 
 	/** @return null on success or a lang key when nothing can record at all. */
 	String start() {
 		if (running) return null;
-		if (backend == BACKEND_OPENAL) {
-			// Forced: OpenAL has to be opened on the capture thread, so the first read does it.
+		if (backend == BACKEND_OPENAL || (backend == BACKEND_AUTO && javaSoundDead)) {
+			// OpenAL has to be opened on the capture thread, so the first read does it.
 			pendingOpenAl = true;
-			diag = "OpenAL forced";
+			diagKey = backend == BACKEND_OPENAL ? "" : "rapbattle.mictest.reason.skipped";
+			RapBattle.LOG.info("[mic] going straight to OpenAL ({})", backend == BACKEND_OPENAL ? "forced" : "Java Sound was dead last time");
 		} else {
 			MicCapture java = JavaSoundCapture.open(preferred);
 			if (java != null) {
 				capture = java;
-				diag = "Java Sound: " + java.source;
 				RapBattle.LOG.info("[mic] Java Sound line open: {}", java.source);
 			} else {
-				diag = "Java Sound: no line, trying OpenAL";
 				RapBattle.LOG.info("[mic] Java Sound has no usable capture line, falling back to OpenAL");
 				pendingOpenAl = true;
 			}
 		}
 		if (capture == null && backend == BACKEND_JAVA) {
 			// Explicitly asked for Java Sound: report instead of silently moving on.
-			diag = "Java Sound: no line";
+			diagKey = "rapbattle.mictest.reason.no_java_sound";
 			return "rapbattle.mic.not_found";
 		}
 		lastDataAt = System.nanoTime();
@@ -85,11 +90,11 @@ final class MicSource {
 			capture = OpenAlCapture.open();
 			if (capture == null) {
 				String why = OpenAlCapture.lastProblem;
-				diag = "OpenAL: " + (why == null ? "unavailable" : why);
-				RapBattle.LOG.warn("[mic] OpenAL capture unavailable: {}", diag);
+				diagKey = "rapbattle.mictest.reason.openal_failed";
+				diagArg = why == null ? "unavailable" : why;
+				RapBattle.LOG.warn("[mic] OpenAL capture unavailable: {}", why);
 				return -1; // nothing on this machine can record
 			}
-			diag = "OpenAL: " + capture.source;
 			RapBattle.LOG.info("[mic] OpenAL capture open: {}", capture.source);
 			lastDataAt = System.nanoTime();
 		}
@@ -126,7 +131,8 @@ final class MicSource {
 		MicCapture old = capture;
 		OpenAlCapture al = OpenAlCapture.open();
 		if (al == null) {
-			diag = "Java Sound: " + (old == null ? "-" : old.source) + " · OpenAL: unavailable";
+			diagKey = "rapbattle.mictest.reason.openal_failed";
+			diagArg = OpenAlCapture.lastProblem == null ? "unavailable" : OpenAlCapture.lastProblem;
 			RapBattle.LOG.warn("[mic] {} -> OpenAL unavailable, keeping the current line", reason);
 			return;
 		}
@@ -134,8 +140,16 @@ final class MicSource {
 		switchedToOpenAl = true;
 		silentSince = System.nanoTime();
 		lastDataAt = System.nanoTime();
-		diag = "OpenAL: " + al.source + " (" + reason + ")";
+		diagKey = "digital silence".equals(reason) ? "rapbattle.mictest.reason.silent" : "rapbattle.mictest.reason.no_data";
 		RapBattle.LOG.info("[mic] switched to OpenAL after {}: {}", reason, al.source);
+		if ("no data".equals(reason)) {
+			// Remember it: a line that never delivers a single byte will not do better next time either.
+			ClientConfig cfg = ClientConfig.get();
+			if (!cfg.javaSoundDead) {
+				cfg.javaSoundDead = true;
+				ClientConfig.save();
+			}
+		}
 		if (old != null) {
 			try {
 				old.close();

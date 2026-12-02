@@ -28,48 +28,57 @@ final class MicMonitor {
 	/** @return null on success, or "langKey|detail" describing what went wrong. */
 	public String start() {
 		if (running) return null;
-		ClientConfig cfg = ClientConfig.get();
-		source = new MicSource(cfg.micDevice, cfg.micGainDb, cfg.micBackend);
-		String error = source.start();
-		if (error != null) {
-			source = null;
-			failed = true;
-			return error + "|";
-		}
 		running = true;
-		openSpeakers(cfg.speakerDevice);
-		thread = new Thread(() -> {
-			byte[] buf = new byte[2400]; // 75 ms: the meter reacts fast, the monitor stays smooth
-			while (running) {
-				MicSource s = source;
-				if (s == null) break;
-				int n = s.read(buf, buf.length);
-				if (n < 0) {
-					failed = true;
-					break;
-				}
-				if (n == 0) {
-					try { Thread.sleep(5); } catch (InterruptedException e) { break; }
-					continue;
-				}
-				level = s.level;
-				sourceName = s.source();
-				SourceDataLine line = out;
-				if (line != null) {
-					byte[] converted = resample(buf, n, line.getFormat().getSampleRate());
-					try {
-						line.write(converted, 0, converted.length);
-					} catch (RuntimeException e) {
-						audible = false;
-						out = null;
-					}
-				}
-			}
-		}, "rapbattle-mic-test");
+		// Opening a microphone means talking to a driver: on a phone that can take a second, so none of it happens on
+		// the render thread. The screen shows "открываю микрофон…" until the first samples arrive.
+		thread = new Thread(this::run, "rapbattle-mic-test");
 		thread.setDaemon(true);
 		thread.start();
 		return null;
 	}
+
+	private void run() {
+		ClientConfig cfg = ClientConfig.get();
+		MicSource mic = new MicSource(cfg.micDevice, cfg.micGainDb, cfg.micBackend, cfg.javaSoundDead);
+		source = mic;
+		String error = mic.start();
+		if (error != null) {
+			failed = true;
+			errorKey = error;
+			source = null;
+			return;
+		}
+		openSpeakers(cfg.speakerDevice);
+		byte[] buf = new byte[2400]; // 75 ms: the meter reacts fast, the monitor stays smooth
+		while (running) {
+			MicSource s = source;
+			if (s == null) break;
+			int n = s.read(buf, buf.length);
+			if (n < 0) {
+				failed = true;
+				break;
+			}
+			if (n == 0) {
+				try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+				continue;
+			}
+			level = s.level;
+			sourceName = s.source();
+			SourceDataLine line = out;
+			if (line != null) {
+				byte[] converted = resample(buf, n, line.getFormat().getSampleRate());
+				try {
+					line.write(converted, 0, converted.length);
+				} catch (RuntimeException e) {
+					audible = false;
+					out = null;
+				}
+			}
+		}
+	}
+
+	/** Lang key of the failure, if the microphone could not be opened at all. */
+	public volatile String errorKey = "";
 
 	/** Best effort: without working speakers the check still shows the level. */
 	private void openSpeakers(String device) {
@@ -120,10 +129,17 @@ final class MicMonitor {
 	public String source() { return sourceName; }
 
 	/** Technical detail for the screen: which backend, which device, or why OpenAL refused. */
-	public String diag() {
+	public String diagKey() {
 		MicSource s = source;
-		return s == null ? "" : s.diag;
+		return s == null ? "" : s.diagKey;
 	}
+
+	public String diagArg() {
+		MicSource s = source;
+		return s == null ? "" : s.diagArg;
+	}
+
+	public boolean isFailed() { return failed; }
 
 	public void stop() {
 		running = false;

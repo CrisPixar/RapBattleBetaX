@@ -9,15 +9,16 @@ import net.minecraft.text.Text;
 
 /**
  * "Проверить микрофон": the game goes silent, the chosen microphone is played back through the chosen speakers, and a
- * bar shows how loud you are — green when you are nearly silent, yellow in the sweet spot, red when you clip. The line
- * under the bar says which backend and device is actually capturing, so a dead line is visible instead of a silent zero.
+ * bar shows how loud you are — green when you are nearly silent, yellow in the sweet spot, red when you clip.
+ * <p>
+ * Nothing here touches a driver on the render thread: the microphone is opened on its own thread, so the screen appears
+ * immediately and only the meter waits for the first samples.
  */
 public class MicTestScreen extends Screen {
 	private final Screen parent;
 	private final MicMonitor monitor = new MicMonitor();
 	private final float[] volumes = new float[SoundCategory.values().length];
 	private boolean muted;
-	private String error = "";
 	private float shown, peak;
 	private long peakAt;
 
@@ -29,13 +30,7 @@ public class MicTestScreen extends Screen {
 	@Override
 	protected void init() {
 		muteGame();
-		if (!monitor.isRunning()) {
-			String err = monitor.start();
-			if (err != null) {
-				String[] parts = err.split("\\|", 2);
-				error = Text.translatable(parts[0], parts.length > 1 ? parts[1] : "").getString();
-			}
-		}
+		monitor.start();
 		addDrawableChild(ButtonWidget.builder(Text.translatable("rapbattle.mictest.back"), b -> close())
 			.dimensions(width / 2 - 100, height - 28, 200, 20).build());
 		ClientConfig.save();
@@ -121,25 +116,25 @@ public class MicTestScreen extends Screen {
 		ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(level), width / 2, y, Ui.TEXT);
 		y += 12;
 
+		// Source: backend, device and rate that are actually capturing.
 		String source = monitor.source();
 		int gain = ClientConfig.get().micGainDb;
-		Text line = error.isEmpty()
-			? (source.isEmpty() ? Text.translatable("rapbattle.mictest.starting") : Text.translatable("rapbattle.mictest.source", source, gain))
-			: Text.literal(error);
+		Text line = source.isEmpty()
+			? Text.translatable(monitor.isFailed() ? "rapbattle.mictest.mic_failed" : "rapbattle.mictest.starting")
+			: Text.translatable("rapbattle.mictest.source", source, gain);
 		ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(line.getString(), w), width / 2, y,
-			error.isEmpty() ? 0xFF9AA0B8 : Ui.LOSS);
-		y += 14;
+			monitor.isFailed() ? Ui.LOSS : 0xFF9AA0B8);
+		y += 12;
 
-		String diag = monitor.diag();
-		if (!diag.isEmpty() && error.isEmpty()) {
-			ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(Text.literal(diag).getString(), w), width / 2, y, 0xFF6C7290);
+		// Why the backend was switched (or why OpenAL refused): the one line worth reading when it does not work.
+		String diagKey = monitor.diagKey();
+		if (!diagKey.isEmpty()) {
+			Text why = Text.translatable(diagKey, monitor.diagArg());
+			ctx.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(why.getString(), w), width / 2, y, 0xFF6C7290);
 			y += 12;
 		}
 
-		if (monitor.failed && error.isEmpty()) {
-			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.mic_failed", ""), width / 2, y, Ui.LOSS);
-			y += 12;
-		} else if (!monitor.audible && !source.isEmpty()) {
+		if (!monitor.audible && !source.isEmpty() && !monitor.isFailed()) {
 			ctx.drawCenteredTextWithShadow(textRenderer, Text.translatable("rapbattle.mictest.silent_out"), width / 2, y, Ui.YELLOW);
 		}
 	}
